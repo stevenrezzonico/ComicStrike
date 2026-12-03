@@ -14,13 +14,16 @@ import { PlayerAnimator, holdOf, gunInHand } from './anim/playeranim.js';
 import { WEAPONS, WEAPON_ID } from '../shared/weapons.js';
 import { perspective, viewFromAngles, multiply, invert } from './gl/mat4.js';
 import { G_FLAGS } from './gl/shaders.js';
+import { ANIM_PLANT } from '../shared/protocol.js';
 
 const DEG = Math.PI / 180;
 // How each movement goes: speed (a share of the weapon's), direction in the body frame
-// (degrees, 0 ahead, 90 left), duck, on the ground.
+// (degrees, 0 ahead, 90 left), duck, on the ground; then the animation bits and whether it
+// lives (plant: the kneel at the bomb; dead: a collapse in place, the gun let go).
 const MOVES = {
   idle: [0, 0, 0, true], walk: [0.52, 0, 0, true], run: [1, 0, 0, true], crouch: [0.34, 0, 1, true],
-  strafe: [1, 90, 0, true], back: [1, 180, 0, true], jump: [1, 0, 0, false],
+  strafe: [1, 90, 0, true], back: [1, 180, 0, true], jump: [1, 0, 0, false], plant: [0, 0, 0, true, ANIM_PLANT],
+  dead: [0, 0, 0, true, 0, false],
 };
 const GUNS = ['ak47', 'm4a1', 'awp', 'glock', 'deagle', 'knife', 'hegrenade', 'c4'];
 const VIEWS = { side: [0, 90], front: [0, 180], three: [10, 135], back: [0, 0], top: [55, 90] };
@@ -59,14 +62,14 @@ function gun(name) {
 
 // Every figure one step of dt seconds along the movement (the animator reads it from positions).
 function step(dt) {
-  const [share, dirDeg, duck, ground] = MOVES[state.move];
+  const [share, dirDeg, duck, ground, anim = 0, alive = true] = MOVES[state.move];
   const id = WEAPON_ID[state.gun], w = WEAPONS[id], g = gun(state.gun);
   const speed = share * (w.maxSpeed || 250), d = dirDeg * DEG;
   for (const f of figures) {
     f.dist += speed * dt;
     const a = f.anim, i = a.in;
     i[0] = dt; i[1] = Math.cos(d) * f.dist; i[2] = Math.sin(d) * f.dist; i[3] = 0; i[4] = 0; i[5] = state.pitch; i[6] = duck;
-    a.step(ground, f.hostage ? HOLD_TIED : holdOf(id), 0, 0, true, f.hostage ? null : g.pts, f.hostage ? 0 : id);
+    a.step(ground, f.hostage ? HOLD_TIED : holdOf(id), anim, 0, alive, f.hostage ? null : g.pts, f.hostage ? 0 : id);
   }
 }
 
@@ -86,7 +89,7 @@ const overlay = {
       m.set(IDENTITY_SKIN.subarray(0, 16));
       m[across ? 13 : 12] = f.x;
       sr.draw(f.mesh, m, f.anim.pose.skin, light);
-      if (f.hostage) continue;
+      if (f.hostage || state.move === 'dead') continue;
       multiply(f.gunM, m, gunInHand(f.anim.pose, handM, qGun));
       const md = g.pts.magDir, a = f.anim;
       g.skin[GUN_MAG * 16 + 12] = md ? md[0] * a.magOff : 0;

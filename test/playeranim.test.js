@@ -71,12 +71,13 @@ Deno.test('player models: every head (near and far) fits the head hit box; helme
 // What is drawn can be hit: clothes and kit on the trunk and the legs lie in a hit box (the
 // arms have none; the feet reach past the legs' box in front; heads: the test above).
 Deno.test('player models: the trunk, the legs and the kit on them stay within 0.3 of a hit box; the CT wears his kit', () => {
-  for (const [team, helmet, level] of [['T', false, LOD_NEAR], ['CT', true, LOD_NEAR], ['CT', false, LOD_MID], ['H', false, LOD_NEAR]]) {
+  for (const [team, helmet, level] of [['T', false, LOD_NEAR], ['T', false, LOD_MID], ['T', false, LOD_FAR], ['CT', true, LOD_NEAR], ['CT', false, LOD_MID], ['H', false, LOD_NEAR]]) {
     const m = buildPlayer(team, helmet, level), u8 = new Uint8Array(m.data);
     for (let v = 0; v < m.count; v++) {
       const name = S.names[u8[v * MESH_STRIDE + 15]];
       if (/^(arm|hand|clavicle|ankle|head)_/.test(name)) continue;
       const x = m.positions[v * 3], y = m.positions[v * 3 + 1], z = m.positions[v * 3 + 2];
+      if (team === 'T' && x < -3.3 && Math.abs(y) < 2.2 && z > 58) continue; // the shemagh's tail: cloth, hanging behind the neck
       let out = Infinity;
       for (let b = 0; b < BOX_DATA.length; b += BOX_STRIDE) {
         out = Math.min(out, Math.max(Math.abs(x - BOX_DATA[b + 1]) - BOX_DATA[b + 4], Math.abs(y - BOX_DATA[b + 2]) - BOX_DATA[b + 5],
@@ -105,6 +106,14 @@ Deno.test('player models: the trunk, the legs and the kit on them stay within 0.
       assert.ok(reach(ct, thigh).right > reach(ct, thigh).left + 0.8 && reach(far, thigh).right - reach(far, thigh).left < 0.1, 'the holster');
       assert.ok(reach(ct, ears).left > reach(far, ears).left + 0.4 && reach(ct, ears).right > reach(far, ears).right + 0.4, 'the headset');
     }
+  }
+  // The T's chest rig is on his front only (pouches there), straps alone on his back; the
+  // hostage's shirt is the measure of a bare torso.
+  const ribs = (name, z) => /^spine/.test(name) && z > 44 && z < 50, bare = reach(buildPlayer('H'), ribs);
+  for (const level of [LOD_NEAR, LOD_MID, LOD_FAR]) {
+    const t = reach(buildPlayer('T', false, level), ribs);
+    assert.ok(t.front > bare.front + (level === LOD_FAR ? 0.3 : 1.7), 'the rig and its pouches in front');
+    assert.ok(t.back < bare.back + 1.2 && t.back > bare.back + 0.1, 'only straps behind (they lie 0.7 to 1.1 off the bare back)');
   }
 });
 

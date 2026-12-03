@@ -314,3 +314,59 @@ knife, running from behind. In a game on de_dust2: bare-headed CTs 150 and 300 u
 ones (a casual practice) 240 units off with the near and with the middle meshes, no errors in the
 console. Not looked at: a death, a carried hostage on a CT, the first-person view (its sleeves take
 the same two colors as before).
+
+## Phase 3: the T's kit (2026-12-03)
+
+Sheets: [60 px](after-60.jpg), [150 px](after-150.jpg), [400 px](after-400.jpg); bench view:
+[after-bench.jpg](after-bench.jpg).
+
+The T is an irregular fighter: real-world gear, no group's insignia, no other game's character.
+Built in `chestRig()` and a few lines of `buildPlayer`. The CT and the hostage are the same bytes
+on all three meshes.
+
+- **Chest rig.** A canvas rig for rifle magazines, on the front only. It replaces the dark vest that
+  went all round.
+  - A panel round the front of the ribs: a band round the torso whose back half a warp folds flat
+    inside the body, so it follows the chest exactly and ends at the sides.
+  - Three tall magazine pouches with darker flaps and wooden toggles, a small pouch at each side.
+  - Straps from the panel over the shoulders, crossing in an X on the back, down to a strap round
+    the waist.
+  - His back is now the jacket's olive under the X.
+- **Shemagh.** Wrapped round the neck, a corner of it hanging on the upper chest. The team's red is
+  on the chest at any distance. The wrap fills the head box's width beside the neck (the gap noted
+  in Phase 1b).
+  - The tail behind the head is now skinned from the head down to the back, so it hangs. All the
+    head's, it stood out behind a lowered head. Seen aiming 60 degrees down and up, from the side
+    and from behind: it lies down the neck onto the back. Crouched, the knot and the tail's top
+    still show as a short stub behind the head, which is held up there.
+- **Far mesh.** The panel, the straps and the X, the wrap and the corner. The middle mesh has
+  everything but the toggles.
+- **Tried and dropped: the jacket's hem over the hips** in place of the belt. Standing it read well.
+  Running and crouched, the lifted thigh (tan) cut a ragged edge through the olive hem. Today the
+  hips and the thighs share a color, so that cut does not show.
+
+Triangles, near / middle / far: T 6,968 / 6,340 / 1,694 (6,740 / 6,148 / 1,482 before). The far mesh
+has 6 triangles left under its budget of 1,700. Vertices after indexing (what the vertex shader
+runs): 6,222 / 5,306 / 2,104 (6,042 / 5,198 / 1,871): 3 %, 2 % and 12 % more.
+
+Bench, old and new meshes back to back in one session (five of the nine bots are Ts), models /
+world: middle 0.70 → 0.75, near 0.77 → 0.78, far 0.32 → 0.33. The session read high: the same old
+meshes gave 0.63 / 0.68 / 0.27 earlier in the day. Two earlier runs of the new meshes: 0.69 / 0.73 /
+0.29 and 0.72 / 0.75 / 0.32. The middle mesh's rise is more than its 2 % of vertices explains; not
+looked into (the far mesh's 4-sided straps could serve the middle mesh if it matters).
+
+The mesh switches, in a casual practice on de_dust2 with the bots in a row, each view shot with
+both meshes:
+
+- **240 units** (near and middle), from the front and from behind: no difference seen.
+- **470 units** (middle and far), from the front and from behind: the far mesh keeps the X and the
+  red on the chest; no difference seen.
+
+The viewer has two new moves, `plant` (the kneel at the bomb) and `dead` (a collapse in place).
+
+Looked at in the viewer: the T with a rifle from the front, three-quarter, side and back, chest and
+head close up, crouched, the rifle aiming 60 degrees up and down (the head also from behind), the
+pistol aiming down, the C4,
+the knife standing and running, the plant's kneel from three-quarter and the side (the CT's from
+the front), a collapse of the T and of the CT. Not looked at: a headshot's fall, a carried hostage,
+the first-person view (unchanged).
