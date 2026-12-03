@@ -8,7 +8,8 @@ const PLAYER_BIND_X = (name) => S.bind[S.bone(name) * 3]; // a bone's x at the b
 import { MESH_STRIDE, shade } from '../client/gl/meshkit.js';
 import { BOX_DATA, BOX_STRIDE, HITGROUP_HEAD } from '../shared/hitgroups.js';
 import { WEAPON_ID, WEAPONS } from '../shared/weapons.js';
-import { ANIM_PLANT, ANIM_RELOAD } from '../shared/protocol.js';
+import { ANIM_PLANT, ANIM_DEFUSE, ANIM_RELOAD } from '../shared/protocol.js';
+import { Solid } from '../client/anim/handfit.js';
 
 const bone = (a, name) => {
   const i = S.bone(name), w = a.pose.wpos;
@@ -717,4 +718,44 @@ Deno.test('player meshes: the level follows the distance, each switch with a ban
   assert.ok(at(10) === mid, 'r_lod_near 0: never the near mesh');
   pm.farLod = 0;
   assert.ok(at(10) === far, 'r_lod_dist 0: always the far mesh');
+});
+
+// The corners of a figure's forearms and hands that lie inside the rest of its posed body (its
+// closed shells without the arms): the mesh skinned as the shader does it, then a winding test.
+function armsInBody(team, opts) {
+  const m = buildPlayer(team, team === 'CT'), a = run(new PlayerAnimator(), 48, () => [0, 0, 0], opts);
+  const u8 = new Uint8Array(m.data), P = m.positions, k = a.pose.skin, out = new Float32Array(P.length);
+  const arm = new Set(['arm_upper_L', 'arm_upper_R', 'arm_lower_L', 'arm_lower_R', 'hand_L', 'hand_R'].map((n) => S.bone(n)));
+  const lower = new Set(['arm_lower_L', 'arm_lower_R', 'hand_L', 'hand_R'].map((n) => S.bone(n)));
+  const b1 = (v) => u8[v * MESH_STRIDE + 15], b2 = (v) => u8[v * MESH_STRIDE + 20], wt = (v) => u8[v * MESH_STRIDE + 21] / 255;
+  for (let v = 0; v < m.count; v++) {
+    const i = b1(v) * 16, j = b2(v) * 16, w = wt(v), x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2];
+    for (let c = 0; c < 3; c++) {
+      out[v * 3 + c] = (k[i + c] * x + k[i + 4 + c] * y + k[i + 8 + c] * z + k[i + 12 + c]) * (1 - w) +
+        (k[j + c] * x + k[j + 4 + c] * y + k[j + 8 + c] * z + k[j + 12 + c]) * w;
+    }
+  }
+  const body = [];
+  for (let t = 0; t < m.count; t += 3) if (!arm.has(b1(t)) && !arm.has(b1(t + 1)) && !arm.has(b1(t + 2))) body.push(...out.subarray(t * 3, t * 3 + 9));
+  const solid = new Solid({ positions: new Float32Array(body), count: body.length / 3 });
+  let inside = 0;
+  for (let v = 0; v < m.count; v += 5) { // (a fifth of the corners: every part of a hand has dozens)
+    if (!lower.has(b1(v)) || (wt(v) > 0.02 && !lower.has(b2(v)))) continue;
+    if (solid.inside([out[v * 3], out[v * 3 + 1], out[v * 3 + 2]])) inside++;
+  }
+  return inside;
+}
+
+Deno.test('player animation: forearms and hands stay out of the body: tied behind the seat, between the knees planting, the knife hold', () => {
+  // (tied hands hung from the shoulder line and pointed forward: the fists in the seat, the
+  // forearms too once crouched; a kneel's forearms went through the knees; the knife hold's free hand into the thigh)
+  for (const [team, what, opts] of [['H', 'tied', { hold: HOLD_TIED }], ['H', 'tied, crouched', { hold: HOLD_TIED, duck: 1 }],
+    ['T', 'planting', { hold: HOLD_C4, anim: ANIM_PLANT }], ['CT', 'planting', { hold: HOLD_C4, anim: ANIM_PLANT }],
+    ['CT', 'defusing', { hold: HOLD_PISTOL, anim: ANIM_DEFUSE }], ['T', 'knife', { hold: HOLD_KNIFE }], ['CT', 'knife, crouched', { hold: HOLD_KNIFE, duck: 1 }],
+    ['T', 'rifle', { hold: HOLD_RIFLE }], ['CT', 'rifle, crouched', { hold: HOLD_RIFLE, duck: 1 }], ['T', 'C4 in hand', { hold: HOLD_C4 }]]) {
+    assert.equal(armsInBody(team, opts), 0, `${team} ${what}: forearm or hand corners inside the body`);
+  }
+  // The tied hands are behind the hips and hang down from the wrists.
+  const a = run(new PlayerAnimator(), 48, () => [0, 0, 0], { hold: HOLD_TIED });
+  for (const side of ['L', 'R']) assert.ok(bone(a, `hand_${side}`)[0] < bone(a, 'pelvis')[0] - 6, 'a tied wrist behind the hips');
 });

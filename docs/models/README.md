@@ -597,3 +597,40 @@ cache: a first visit's cost, not this phase's.
 
 Not measured: a load with a warm shader cache, a phone, the frame's CPU time (the bones and the
 draws did not change).
+
+## Hands and arms through the body (2026-12-03)
+
+The user's report from the viewer: the hostage's hands are inside his body, and the arms go
+through the knees in the plant's kneel. Measured: the mesh skinned as the shader does it, then
+every forearm and hand corner tested against the closed shells of the rest of the body. Corners
+inside, before (the first meshes of `dea5333` give like numbers, so none of it came with the new
+bodies):
+
+| pose | inside | where |
+|---|---|---|
+| hostage, tied | 863 of 4,476 | the hips |
+| hostage, tied, crouched | 3,373 | the hips |
+| T planting | 120 | the legs |
+| CT planting, defusing | 300, 304 | the legs |
+| knife hold, standing | 765 | the free hand in the thigh |
+| knife hold, crouched | 269 (T), 406 (CT) | the knife hand in the knee |
+
+All 0 now, and 0 as before for the rifle (standing, crouched), a pistol crouched and the C4 in
+hand. The changes are the animator's targets (`client/anim/playeranim.js`), no mesh:
+
+- **Tied hands** are placed from the hips, turned with them, 7.6 behind and 1.9 to each side,
+  and hang down from the wrists, turned so the backs of the hands face out (seen edge on, the
+  fists' curl printed as two hooks). They hung from the shoulder line and pointed forward, into
+  the seat.
+- **The kneel** puts the knees further out (`KNEEL_KNEES`), so the arms go down between the
+  knees to the bomb.
+- **The knife hold's** free hand hangs 2.5 further out; crouched, the knife hand comes up ahead
+  of its knee.
+
+A test keeps these poses at 0 (a fifth of the corners sampled). Looked at in the viewer: the
+hostage from behind, the side and three-quarter, standing and crouched; the plant from the front,
+three-quarter and the side (T), the front and three-quarter (CT); the knife hold standing and
+crouched. The planting knees now reach about 12 from the middle, past the legs' hit box.
+
+Not looked at: the defuse in a picture (measured only), the knife hold walking and running (the
+arms swing), a carried hostage, a hostage walking, anything in a game.

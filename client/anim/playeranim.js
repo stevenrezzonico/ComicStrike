@@ -87,17 +87,23 @@ const SWIM_BOB = 1.5; // units, at 0.38 Hz
 // both kinds boxed every double it read.
 const GRIPS = {
   [HOLD_RIFLE]: { aimed: true, hands: Float64Array.of(20, -2.5, -4, 8, -6.5, -5), // the stock in the right shoulder
-    poles: Float64Array.of(-0.1, 0.5, -1, -0.35, -1, -0.35), clav: Float64Array.of(18, 12) },
+    poles: Float64Array.of(-0.1, 0.5, -1, -0.35, -1, -0.35), clav: Float64Array.of(18, 12), hips: false },
   [HOLD_PISTOL]: { aimed: true, hands: Float64Array.of(16.5, -0.4, -4.5, 17.5, -1.6, -4),
-    poles: Float64Array.of(0, 0.9, -1, 0, -0.9, -1), clav: Float64Array.of(14, 14) },
-  [HOLD_KNIFE]: { aimed: false, hands: Float64Array.of(1, 8.25, -23, 11, -7.75, -12.5),
-    poles: Float64Array.of(-0.2, 0.8, -1, -0.2, -0.8, -1), clav: Float64Array.of(3, 6) },
+    poles: Float64Array.of(0, 0.9, -1, 0, -0.9, -1), clav: Float64Array.of(14, 14), hips: false },
+  [HOLD_KNIFE]: { aimed: false, hands: Float64Array.of(1, 10.75, -23, 11, -7.75, -12.5), // (the free hand clear of the thigh)
+    poles: Float64Array.of(-0.2, 0.8, -1, -0.2, -0.8, -1), clav: Float64Array.of(3, 6), hips: false },
   [HOLD_C4]: { aimed: false, hands: Float64Array.of(11, 3, -13, 11, -2.5, -12.5),
-    poles: Float64Array.of(0, 1, -0.8, 0, -1, -0.8), clav: Float64Array.of(9, 9) },
-  [HOLD_TIED]: { aimed: false, hands: Float64Array.of(-7, 2.5, -24, -7, -2.5, -24),
-    poles: Float64Array.of(-0.3, 0.6, -1, -0.3, -0.6, -1), clav: Float64Array.of(-7, -7) },
+    poles: Float64Array.of(0, 1, -0.8, 0, -1, -0.8), clav: Float64Array.of(9, 9), hips: false },
+  // (`hips`: the hands from the hips, turned with them, and hanging down from the wrists: behind
+  // the seat however the body leans or crouches; from the shoulder line, pointing forward, the
+  // fists were inside the seat, and the forearms too once crouched)
+  [HOLD_TIED]: { aimed: false, hands: Float64Array.of(-7.6, 1.9, 0.5, -7.6, -1.9, 0.5),
+    poles: Float64Array.of(-0.3, 0.6, -1, -0.3, -0.6, -1), clav: Float64Array.of(-7, -7), hips: true },
 };
 const KNEEL_POLES = Float64Array.of(-0.2, 0.6, -1, -0.2, -0.6, -1); // planting, defusing: hands down at the knees
+const KNEEL_KNEES = 0.4; // and the knees this much further out (the pole's share), the arms between them
+const HANG = 90; // degrees a hand tied behind hangs down from its wrist
+const TIED_ROLL = -90; // and turns about its length, the back of the hand out
 const RELOAD_HAND = { [HOLD_RIFLE]: Float64Array.of(7, -2, -11), [HOLD_PISTOL]: Float64Array.of(5, 2, -14) }; // guns without a magazine point
 
 // Hands turn a quarter about z on top of the aim so their boxes point forward, like
@@ -366,7 +372,7 @@ export class PlayerAnimator {
       goal[1] = lane * laneF + dirL * along[s];
       goal[2] = ANKLE_H + lift[s] + rise[s] + 9 * this.air;
       goal[3] = laneF;
-      goal[4] = laneL + SIDE[s] * (0.25 - 0.17 * walk);
+      goal[4] = laneL + SIDE[s] * (0.25 - 0.17 * walk + KNEEL_KNEES * kneel);
       goal[5] = 0;
       if (wet > 0) { // swimming: along the body's axis below the hips, kicking across it
         const la = swimLean * Math.PI / 180, ca = Math.cos(la), sa = Math.sin(la);
@@ -419,6 +425,10 @@ export class PlayerAnimator {
       o[0] -= this.kick * 2;
       o[2] += breath * 0.6 * rest; // the gun rises with the chest
       if (hold === HOLD_KNIFE) o[0] -= SIDE[s] * (6 - 3 * s + 5 * run) * stride; // the arms swing against the legs (no ?: : a phi)
+      if (hold === HOLD_KNIFE) { // crouched, the knife hand comes up ahead of its knee (it was in it)
+        o[0] += 5 * s * c;
+        o[2] += 8 * s * c;
+      }
       if (s === 1) { // throwing: the gun hand swings forward and up
         o[0] += swing * 9;
         o[2] += swing * 7;
@@ -428,6 +438,11 @@ export class PlayerAnimator {
         goal[0] = 15;
         goal[1] = SIDE[s] * 3;
         goal[2] = 9;
+      } else if (grip.hips) {
+        Q.rotate(goal, 0, p.wrot, PELVIS * 4, o, 0);
+        goal[0] += w[PELVIS * 3];
+        goal[1] += w[PELVIS * 3 + 1];
+        goal[2] += w[PELVIS * 3 + 2];
       } else if (grip.aimed) { // pitch the offset about y (down-positive)
         goal[0] = cx + o[0] * ch + o[2] * sh;
         goal[1] = cyy + o[1];
@@ -443,6 +458,10 @@ export class PlayerAnimator {
       p.reachGoal(ARM[s], ELBOW[s], HAND[s]);
       te[0] = 0; te[1] = 0; te[2] = 0;
       if (grip.aimed || kneel) te[0] = handP;
+      if (grip.hips) {
+        te[0] = HANG;
+        te[2] = SIDE[s] * TIED_ROLL;
+      }
       if (s === 1 && grip.aimed) te[2] = reload.roll;
       Q.fromEulerAt(tv, 0, te, 0);
       Q.mul(tq, 0, tv, 0, handTurn[s], 0);
@@ -733,6 +752,7 @@ export function primeAnimator(points) {
   a.swim = false;
   a.throwArm();
   run(0, 30.5, 0, 0, true, HOLD_KNIFE, 0, true, 0, 20);
+  run(0, 30.5, 0, 0, true, HOLD_TIED, 0, true, 0, 10); // (a hostage's hands, placed from the hips: its own branch)
   for (const name of ['ak47', 'nova', 'revolver']) {
     run(0, 30.5, 0, 0, true, WEAPONS[WEAPON_ID[name]].pistol ? HOLD_PISTOL : HOLD_RIFLE, ANIM_RELOAD, true,
       WEAPON_ID[name], 12, 0.3);
