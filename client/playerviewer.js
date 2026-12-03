@@ -13,6 +13,7 @@ import { buildGun, GUN_MAG, GUN_BOLT } from './models/guns.js';
 import { PlayerAnimator, holdOf, gunInHand } from './anim/playeranim.js';
 import { WEAPONS, WEAPON_ID } from '../shared/weapons.js';
 import { perspective, viewFromAngles, multiply, invert } from './gl/mat4.js';
+import { G_FLAGS } from './gl/shaders.js';
 
 const DEG = Math.PI / 180;
 // How each movement goes: speed (a share of the weapon's), direction in the body frame
@@ -75,7 +76,9 @@ let camYaw = 0, camPitch = 0;
 const overlay = {
   draw(vp) {
     sr.begin(vp);
+    sr.setFlags(0);
     sr.draw(floor, IDENTITY_SKIN, IDENTITY_SKIN, light);
+    sr.setFlags(G_FLAGS.CHAR); // (characters and their guns, as the game draws them: the print's far-figure rules)
     const g = gun(state.gun), across = state.view === 'front' || state.view === 'back'; // (side by side to the camera)
     for (const f of figures) {
       const m = f.model;
@@ -97,14 +100,17 @@ const overlay = {
 
 // ?sheet=60, 150 or 400: the T and the CT as a game prints them on a 1080-line screen (its
 // fov, render scale 2) when they stand that many pixels tall: front, three-quarter, side, back,
-// crouched and the far mesh, each in a cell of its own, seen from a standing eye at the
-// distance that makes them that tall, so the print's distance rules act as in a game. For
+// crouched and the other mesh (the game draws the far one past 520 units: 60 px), each in a
+// cell of its own, seen from a standing eye at the distance that makes them that tall, so the
+// print's distance rules act as in a game. For
 // judging the models before and after a change (tools/model_sheet.js saves the pictures).
 const SHEET = [60, 150, 400].includes(+params.get('sheet')) ? +params.get('sheet') : 0;
 const SHEET_VIEWS = [['front', 180, 0, false], ['3/4', 135, 0, false], ['side', 90, 0, false],
-  ['back', 0, 0, false], ['crouch', 135, 1, false], ['far mesh', 135, 0, true]];
+  ['back', 0, 0, false], ['crouch', 135, 1, false], ['other mesh', 135, 0, true]];
 const SHEET_TEAMS = [['T', false, 'ak47'], ['CT', true, 'm4a1']];
 const TAN_FOV = 0.75; // the game's: fov 90 at 4:3, kept vertical
+const SHEET_DIST = SHEET ? 1080 / (2 * TAN_FOV) * 72 / SHEET : 0; // (72 units SHEET pixels tall)
+const SHEET_FAR = SHEET_DIST > 520; // (client/gl/playermodels.js FAR_LOD)
 const sheet = SHEET ? sheetCells() : null;
 
 function sheetCells() {
@@ -125,12 +131,12 @@ function sheetCells() {
     const id = WEAPON_ID[gunName], g = gun(gunName);
     const fine = new SkinnedMesh(gl, buildPlayer(team, helmet)), coarse = new SkinnedMesh(gl, buildPlayer(team, helmet, true));
     const stand = settle(id, g.pts, 0), duck = settle(id, g.pts, 1);
-    for (const [label, yaw, crouch, far] of SHEET_VIEWS) {
+    for (const [label, yaw, crouch, other] of SHEET_VIEWS) {
       const tag = document.createElement('div');
       tag.className = 'tag';
-      tag.textContent = `${team} ${label}`;
+      tag.textContent = `${team} ${other ? (SHEET_FAR ? 'near mesh' : 'far mesh') : label}`;
       document.body.append(tag);
-      cells.push({ mesh: far ? coarse : fine, anim: crouch ? duck : stand, g, yaw, crouch, tag, vp: new Float32Array(16),
+      cells.push({ mesh: SHEET_FAR !== other ? coarse : fine, anim: crouch ? duck : stand, g, yaw, crouch, tag, vp: new Float32Array(16),
         gunM: new Float32Array(16) });
     }
   }
@@ -141,7 +147,9 @@ const sheetOverlay = {
   draw() {
     for (const c of sheet.cells) {
       sr.begin(c.vp);
+      sr.setFlags(0);
       sr.draw(sheet.pedestal, IDENTITY_SKIN, IDENTITY_SKIN, light);
+      sr.setFlags(G_FLAGS.CHAR);
       sr.draw(c.mesh, sheet.identity, c.anim.pose.skin, light);
       const g = c.g, a = c.anim, md = g.pts.magDir;
       gunInHand(a.pose, c.gunM, qGun);
@@ -160,7 +168,7 @@ function drawSheet() {
   const cw = canvas.clientWidth, ch = canvas.clientHeight, cols = SHEET_VIEWS.length, rows = SHEET_TEAMS.length;
   // (the small sizes packed into the top left corner, for tools/model_sheet.js to magnify)
   const w = SHEET < 400 ? Math.max(90, SHEET * 1.1) : cw / cols, h = SHEET < 400 ? SHEET * 1.5 + 30 : ch / rows;
-  const dist = 1080 / (2 * TAN_FOV) * 72 / SHEET, fovY = 2 * Math.atan(TAN_FOV * h / 1080);
+  const dist = SHEET_DIST, fovY = 2 * Math.atan(TAN_FOV * h / 1080);
   viewer.area = [Math.min(cw, w * cols), Math.min(ch, h * rows)];
   sheet.cells.forEach((c, i) => {
     const x = (i % cols + 0.5) * w, y = (Math.floor(i / cols) + 0.5) * h + 8, mid = c.crouch ? 24 : 36;

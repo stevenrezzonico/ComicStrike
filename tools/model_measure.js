@@ -5,8 +5,10 @@
 //
 // Everything is read from the built meshes in their bind pose (a T-pose: the arms along y,
 // x forward, z up, feet at 0) and the skeleton's joints, as a share of the figure's height to
-// the crown, beside the same share of a man 175.6 cm tall (approx.: means of US Army men,
-// ANSUR II, and Drillis and Contini's segment lengths; limb widths are circumferences / pi).
+// the crown, beside the same share of a man 175.6 cm tall (approx., written from memory and not
+// yet checked against the data: means of US Army men, ANSUR II, and Drillis and Contini's
+// segment lengths; limb widths are circumferences / pi; the shoulder joints are compared with
+// the breadth across the acromion tips, which lie outside the joints' centers).
 // The models wear clothes, so widths a little over 1 are right (a loose sleeve adds 1-3 cm,
 // a plate carrier 3-6 cm of depth); "!" marks a ratio under 0.8 or over 1.3.
 
