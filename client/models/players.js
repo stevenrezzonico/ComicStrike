@@ -2,8 +2,10 @@
 // T-pose, in comic form: a torso, arms and legs swept as single smooth tubes whose
 // vertices blend between two bones (the spine bends, elbows and knees fold without
 // seams), rounded heads with eyes, clothes in a few flat colors.
-// Proportions follow the hit boxes (shared/hitgroups.js): head 59..69, chest 41..59 and
-// 22 wide, stomach 31..42, legs 0..31. The gun in hand is drawn separately
+// The heights follow the hit boxes (shared/hitgroups.js): head 59..69, chest 41..59, stomach
+// 31..42, legs 0..31. The body has a man's widths, so it is narrower than the chest's box (22
+// wide: the body 15, 21.6 across the shoulders, whose tops are at 57.4) and the neck narrower
+// than the head's (9 wide from 59 up: the neck 4.7). The gun in hand is drawn separately
 // (client/models/guns.js).
 
 import { MeshBuilder, FINISH, finish, shade } from '../gl/meshkit.js';
@@ -81,9 +83,13 @@ const TORSO = (q) => {
 const ARM = chain(1, [[SY - 6.25, 'spine_3'], [SY - 2.75, 'clavicle_L'], [SY - 0.55, 'arm_upper_L'], [EY - 2, 'arm_upper_L'],
   [EY + 2, 'arm_lower_L'], [HY - 1.5, 'arm_lower_L'], [HY + 0.5, 'hand_L']], true);
 // The deltoid: a cap over the shoulder joint that runs down the upper arm to where the muscle
-// ends, more the arm's than the clavicle's over the joint (so the arm's root stays covered
-// however the arm swings) and all the arm's further down it.
-const DELTOID = (q) => [B('clavicle_L'), B('arm_upper_L'), 0.6 + 0.4 * Math.min(1, Math.max(0, (Math.abs(q[1]) - SY) / 3.5))];
+// ends: its inner end stays with the clavicle (all the arm's, it stood up as a spike when the
+// arm hung or went back), over the joint it is more the arm's than the clavicle's (so the
+// arm's root stays covered however the arm swings) and all the arm's further down it.
+const DELTOID = (q) => {
+  const d = Math.abs(q[1]) - SY;
+  return [B('clavicle_L'), B('arm_upper_L'), d < 0 ? Math.max(0.15, 0.6 + d * 0.19) : Math.min(1, 0.6 + d * 0.4 / 3.5)];
+};
 const LEG = chain(2, [[2.5, 'ankle_L'], [5.5, 'leg_lower_L'], [18, 'leg_lower_L'], [22, 'leg_upper_L'],
   [33, 'leg_upper_L'], [38, 'pelvis']]);
 
@@ -143,7 +149,8 @@ function soleRing(half, y, k = 1, cx = 0) {
 // outline (a square shelf 10 across poked out past them like pads). A man's widths plus his
 // clothes (tools/model_measure.js): the chest was a third too broad.
 const TORSO_SECTIONS = [[33.5, 6.5, 4.3, 3, -0.2], [37, 7.2, 4.9, 3, -0.4], [41, 6.3, 4.2, 3, 0], [46, 6.7, 4.5, 3, 0.1],
-  [51, 7.9, 5.2, 3, 0.3], [55, 8.7, 5.0, 2.6, 0.1], [57.7, 7.5, 4.1, 2.3, -0.1], [59.3, 3.1, 2.7, 2.2, -0.1]];
+  [51, 7.4, 5.2, 3, 0.3], [SZ - 2.5, SY - 1.05, 5.0, 2.6, 0.1], [SZ + 0.2, SY - 2.25, 4.1, 2.3, -0.1],
+  [57.3, 4.3, 3.3, 2.2, -0.1], [58.9, 3.0, 2.7, 2.2, -0.1]];
 const torsoAt = (grow = 0, from = 0, to = TORSO_SECTIONS.length) => TORSO_SECTIONS.slice(from, to)
   .map(([z, a, bb, n, x]) => ({ at: [x, 0, z], a: a + grow, b: bb + grow, n }));
 
@@ -187,10 +194,10 @@ export function buildPlayer(team, helmet = false, coarse = false) {
       b.color(shade(L.vest, 1.25));
       for (const y of [-3.1, 0, 3.1]) b.rbox(1.5, 2.6, 3.4, 0.5, 5.75, y, 46.5, 1);
       if (team === 'CT') b.rbox(1.2, 3, 2.2, 0.4, 5.85, -4.1, 52, 1); // radio pouch
-      b.color(L.vest).rbox(2.2, 2.8, 1.1, 0.5, 0, 6.1, 58.05, 1).rbox(2.2, 2.8, 1.1, 0.5, 0, -6.1, 58.05, 1); // shoulder straps
+      b.color(L.vest).rbox(2.2, 2.8, 1.1, 0.5, 0, SY - 3.65, SZ + 0.55, 1).rbox(2.2, 2.8, 1.1, 0.5, 0, 3.65 - SY, SZ + 0.55, 1); // shoulder straps
     }
   } else if (fine) {
-    b.color(shade(L.jacket, 1.12)).sweep([{ at: [0, 0, 57.8], a: 3.7, b: 3.3 }, { at: [0.1, 0, 59.9], a: 3.0, b: 2.8 }],
+    b.color(shade(L.jacket, 1.12)).sweep([{ at: [0, 0, 58.2], a: 3.5, b: 3.1 }, { at: [0.1, 0, 60.1], a: 2.9, b: 2.7 }],
       12, [1, 0, 0], 'flat'); // shirt collar
   }
   b.skin();
@@ -258,7 +265,8 @@ export function buildPlayer(team, helmet = false, coarse = false) {
     const cap = [{ at: [0.1, sy - 2.4, sz + 0.15], a: 2.2, b: 1.8 },
       { at: [0.15, sy - 0.4, sz + 0.15], a: 2.8, b: 2.2 }, { at: [0.2, sy + 1.6, sz + 0.15], a: 2.85, b: 2.25 },
       { at: [0.2, sy + 3.8, sz + 0.1], a: 2.65, b: 2.25 }, { at: [0.2, sy + 5.8, sz], a: 2.3, b: 2.1 }];
-    m.skin(DELTOID).color(L.jacket).sweep(coarse ? [cap[0], cap[2], cap[4]] : cap, sg(12));
+    m.color(L.jacket);
+    if (fine) m.skin(DELTOID).sweep(cap, 12); // (the far version: the arm's round end alone; a cap of 5 sides stood up as a spike)
     m.skin(ARM).sweep([{ at: [0, sy, sz], a: 2.5, b: 2.2 }, // (its round end centered on the joint: a ball in any turn)
       { at: [0.2, sy + 5.5, sz], a: 2.55, b: 2.3 },
       { at: [0.1, sy + 9.5, sz], a: 2.15, b: 2.05 }, { at: [0, ey, sz], a: 1.95, b: 2.0 }, { at: [0, ey + 2.8, sz], a: 2.1, b: 2.25 },

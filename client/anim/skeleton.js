@@ -16,14 +16,18 @@ const BONES = [
   ['spine_3', 'spine_2', [0, 0, 55.5]],
   ['neck_0', 'spine_3', [0, 0, 60]],
   ['head_0', 'neck_0', [0, 0, 63.5]],
-  ['clavicle_L', 'spine_3', [0, 2, 57.5]],
-  ['arm_upper_L', 'clavicle_L', [0, 9.75, 57.5]], // at the chest's edge (CS:GO's shoulders are broad)
-  ['arm_lower_L', 'arm_upper_L', [0, 21.75, 57.5]],
-  ['hand_L', 'arm_lower_L', [0, 33.25, 57.5]],
-  ['clavicle_R', 'spine_3', [0, -2, 57.5]],
-  ['arm_upper_R', 'clavicle_R', [0, -9.75, 57.5]],
-  ['arm_lower_R', 'arm_upper_R', [0, -21.75, 57.5]],
-  ['hand_R', 'arm_lower_R', [0, -33.25, 57.5]],
+  // The shoulder joints where a man's are: 17 apart and 5 under the chin, so the top of the
+  // shoulder is well under the jaw and a neck shows (they were 19.5 apart at 57.5, the
+  // shoulder's top level with the chin). The clavicles run out and down to them from the
+  // top of the breastbone.
+  ['clavicle_L', 'spine_3', [0, 2, 56.5]],
+  ['arm_upper_L', 'clavicle_L', [0, 8.5, 55]],
+  ['arm_lower_L', 'arm_upper_L', [0, 20.5, 55]],
+  ['hand_L', 'arm_lower_L', [0, 32, 55]],
+  ['clavicle_R', 'spine_3', [0, -2, 56.5]],
+  ['arm_upper_R', 'clavicle_R', [0, -8.5, 55]],
+  ['arm_lower_R', 'arm_upper_R', [0, -20.5, 55]],
+  ['hand_R', 'arm_lower_R', [0, -32, 55]],
   ['leg_upper_L', 'pelvis', [0, 4, 36.5]],
   ['leg_lower_L', 'leg_upper_L', [0, 4, 20]],
   ['ankle_L', 'leg_lower_L', [0, 4, 3.5]],

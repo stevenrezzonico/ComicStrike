@@ -99,9 +99,8 @@ Proportions (the ratio is the model's share of its height over a man's; T and CT
 
 ## Phase 1: the body (2026-12-03)
 
-Sheets: [60 px](after-60.jpg), [150 px](after-150.jpg), [400 px](after-400.jpg); bench view:
-[after-bench.jpg](after-bench.jpg). The skeleton is unchanged (choice B1: mesh only), so no hold,
-animation or hit box moved.
+The skeleton was unchanged in this phase (choice B1: mesh only), so no hold, animation or hit box
+moved. Its sheets were overwritten by the next step's (git keeps them: commit `e3c9ad6`).
 
 What changed:
 
@@ -163,13 +162,59 @@ did not change.
 
 ### What mesh-only work cannot fix
 
-- **The shoulders are too high and too wide.** The joints are 22 % wider apart than a man's and about
-  2 units too high: the top of the deltoid reaches the chin (a man's shoulder top is ~3.5 units under
-  it at this scale), so the figures have almost no neck. Moving the joints down and in (choice B2)
-  changes the skeleton: every hold and the arm clearance tests need tuning again.
+- **The shoulders are too high and too wide** (fixed in the next step, below).
 - **The left hand on a rifle** closes on the handguard from the side. A hand cupped under it needs the
   animator: it puts the left wrist itself on the gun's support point, where the palm should be.
 - **The right hand's place on a rifle's grip** is a compromise: a real hand sits lower, the index
   finger at the trigger. The animator puts every held thing at one place in the palm, so a hand that
   low would drop off a grenade and the knife. The knife's handle comes out of the fist's front
   between thumb and index finger, as the hold points the knife along the forearm.
+
+## Phase 1b: the shoulder joints (2026-12-03)
+
+Sheets: [60 px](after-60.jpg), [150 px](after-150.jpg), [400 px](after-400.jpg); bench view:
+[after-bench.jpg](after-bench.jpg).
+
+The skeleton's shoulder joints moved from y ±9.75, z 57.5 to y ±8.5, z 55 (the elbows and wrists with
+them: the arm's lengths are unchanged), the clavicles from z 57.5 to 56.5. Before that, a step with
+no visible change made the skinning take the joints from the bind pose (`SY`, `SZ` in
+`client/models/players.js`), so the mesh follows the skeleton.
+
+- **A neck.** The shoulder's top is 2.5 units under the chin (it was level with it; a man's is about
+  3.3). Above the joints the torso slopes up 4 units as a trapezius to a neck 4.7 across. The T's neck
+  is his shemagh's red, the CT's his balaclava's black, the hostage's bare.
+- **Width.** The joints are 17 apart (1.06 of a man's; 1.22 before), the shoulders across the deltoids
+  21.6 (1.09; 1.22), the chest 15.4 with the vest (1.16; 1.22).
+- **Holds.** The hands are placed from the chest, so every gun stayed where it was and the arms only
+  reach from lower, nearer shoulders. The knife's hands went 1.25 in and 2 down (the off hand stood
+  on the hip), a carried hostage 2.5 lower.
+- **The deltoid's inner end** stays with the clavicle. More the arm's, it stood up as a spike when the
+  arm hung or went back (the hostage's tied hands). The far mesh has no cap: its 5 sides spiked too.
+
+Triangles: T 6,740 / 1,482, CT with helmet 6,662 / 1,512, CT 6,402 / 1,392, hostage 5,574 / 1,340.
+Bench, two runs: models / world 0.75 and 0.70 near (0.66 for the meshes before Phase 1, measured the
+same day), 0.33 with the far caps and 0.29 without them (0.30 before Phase 1).
+
+Looked at in the viewer: rifle, pistol, knife, grenade and C4 from the front, three-quarter and back,
+the rifle and the pistol aiming 60 degrees up and down (`?pitch=`), crouched, running, the tied
+hostage. In a game: the collapse and a headshot's fall. Not looked at: a hostage on a carrier's
+shoulders.
+
+### The hit boxes no longer fit the body as closely
+
+The boxes (`shared/hitgroups.js`) were not changed; these gaps are computed from the numbers, not
+looked at with `cl_showhitboxes`:
+
+- **Beside the chest.** The chest box is 22 wide. The body is 15 wide there (17.6 before Phase 1), so
+  3.5 units of air a side count as a chest hit unless an upper arm is there (there are no arm boxes:
+  the chest's covers the shoulders, 21.6 across).
+- **Over the shoulders.** The chest box tops out at 59, the shoulders at 57.4 (59.9 before): up to 1.6
+  units of air beside the neck.
+- **Beside the neck.** The head box starts at 59 and is 9 wide; the neck is 4.7 wide up to the chin at
+  60: a strip 1 unit high and 2 wide each side counts as a headshot.
+
+Narrowing the boxes is a change to the game's rules (shared code, the bots, the tests' pinned
+numbers): the owner's decision.
+
+Left: the elbow sits high (the upper arm 0.93 of a man's, the forearm 1.14), and the shoulder's top
+is still 0.8 short of a man's under the chin (joints at z 54.2 would give it; not tried).

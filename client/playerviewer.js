@@ -34,6 +34,7 @@ const state = {
   slow: params.has('slow') ? +params.get('slow') || 0.25 : 1,
   zoom: [2, 3, 4, 5].includes(+params.get('zoom')) ? +params.get('zoom') : 1,
   focus: ['T', 'CT', 'H'].includes(params.get('focus')) ? params.get('focus') : 'CT', // who the camera centers on
+  pitch: Math.max(-89, Math.min(89, +params.get('pitch') || 0)), // the figures' aim, degrees down (?pitch=-60: up)
 };
 const canvas = document.getElementById('c');
 const renderer = new Renderer(canvas);
@@ -64,7 +65,7 @@ function step(dt) {
   for (const f of figures) {
     f.dist += speed * dt;
     const a = f.anim, i = a.in;
-    i[0] = dt; i[1] = Math.cos(d) * f.dist; i[2] = Math.sin(d) * f.dist; i[3] = 0; i[4] = 0; i[5] = 0; i[6] = duck;
+    i[0] = dt; i[1] = Math.cos(d) * f.dist; i[2] = Math.sin(d) * f.dist; i[3] = 0; i[4] = 0; i[5] = state.pitch; i[6] = duck;
     a.step(ground, f.hostage ? HOLD_TIED : holdOf(id), 0, 0, true, f.hostage ? null : g.pts, f.hostage ? 0 : id);
   }
 }

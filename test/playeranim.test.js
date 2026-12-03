@@ -331,11 +331,12 @@ Deno.test('player animation: reloads move the magazine with the off hand, rack t
   assert.ok(a.reload.roll < -20 && a.reload.take > 0.9);
 });
 
-Deno.test('player models: a deltoid covers each shoulder joint; broad shoulders', () => {
+Deno.test('player models: a deltoid covers each shoulder joint; the joints as wide apart as a man has them, under the chin', () => {
   const m = buildPlayer('T'), u8 = new Uint8Array(m.data);
   for (const side of ['L', 'R']) {
     const j = S.bone(`arm_upper_${side}`), [jx, jy, jz] = [S.bind[j * 3], S.bind[j * 3 + 1], S.bind[j * 3 + 2]];
-    assert.ok(Math.abs(jy) > 9, `the ${side} shoulder joint is out at the chest's edge (${jy})`);
+    assert.ok(Math.abs(jy) > 8 && Math.abs(jy) < 9, `the ${side} shoulder joint is out at the chest's edge (${jy})`);
+    assert.ok(jz < 56, `and well under the chin, 60 (${jz}): the shoulders leave a neck`);
     // Vertices of the clavicle (the deltoid's main bone) all round the joint, within 5 units.
     let n = 0;
     for (let v = 0; v < m.count; v++) {
@@ -497,7 +498,7 @@ function inChest(a, p) {
 
 Deno.test('player animation: elbows and upper arms stay outside the chest, every hold, moving or not, aiming up or down', () => {
   // The chest's core in spine_3's frame: an arm's center line in here has gone through the
-  // chest (hanging against its broad sides is not: the torso is 17-20 wide, the joints at 9.75).
+  // chest (hanging against its sides is not: the torso is 15 wide there, the joints at 8.5).
   const inside = ([x, y, z]) => z > -5 && z < 3 && Math.abs(y) < 6.2 && Math.abs(x) < 4.5;
   for (const hold of [HOLD_RIFLE, HOLD_PISTOL, HOLD_KNIFE, HOLD_C4, HOLD_TIED]) {
     for (const [move, pos, duck] of [['still', () => [0, 0, 0], 0], ['run', (t) => [t * 250, 0, 0], 0], ['crouch', () => [0, 0, 0], 1]]) {

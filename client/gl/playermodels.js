@@ -194,7 +194,7 @@ export class PlayerModels {
         L[9] = 1; // hostage z (up) -> his left
         L[12] = w[SPINE3 * 3] - 4;
         L[13] = w[SPINE3 * 3 + 1] - 36;
-        L[14] = w[SPINE3 * 3 + 2] + 5;
+        L[14] = w[SPINE3 * 3 + 2] + 2.5;
         L[15] = 1;
         multiply(m, this.modelOf[id], L);
         this.hostageLight[k].set(this.lightOf[id]);

@@ -90,7 +90,7 @@ const GRIPS = {
     poles: Float64Array.of(-0.1, 0.5, -1, -0.35, -1, -0.35), clav: Float64Array.of(18, 12) },
   [HOLD_PISTOL]: { aimed: true, hands: Float64Array.of(16.5, -0.4, -4.5, 17.5, -1.6, -4),
     poles: Float64Array.of(0, 0.9, -1, 0, -0.9, -1), clav: Float64Array.of(14, 14) },
-  [HOLD_KNIFE]: { aimed: false, hands: Float64Array.of(1, 9.5, -21, 11, -9, -11),
+  [HOLD_KNIFE]: { aimed: false, hands: Float64Array.of(1, 8.25, -23, 11, -7.75, -12.5),
     poles: Float64Array.of(-0.2, 0.8, -1, -0.2, -0.8, -1), clav: Float64Array.of(3, 6) },
   [HOLD_C4]: { aimed: false, hands: Float64Array.of(11, 3, -13, 11, -2.5, -12.5),
     poles: Float64Array.of(0, 1, -0.8, 0, -1, -0.8), clav: Float64Array.of(9, 9) },
