@@ -96,3 +96,80 @@ Proportions (the ratio is the model's share of its height over a man's; T and CT
   high).
 - **The head, the waist, the thighs and the leg lengths are about right.**
 - **The near mesh costs about 2.4 times the far one**: 0.26 against 0.11 ms for nine figures.
+
+## Phase 1: the body (2026-12-03)
+
+Sheets: [60 px](after-60.jpg), [150 px](after-150.jpg), [400 px](after-400.jpg); bench view:
+[after-bench.jpg](after-bench.jpg). The skeleton is unchanged (choice B1: mesh only), so no hold,
+animation or hit box moved.
+
+What changed:
+
+- **Arms.** One tube with a man's widths in a sleeve: deeper than wide over the biceps and triceps,
+  narrow at the elbow, a forearm that swells below it and tapers to the wrist. The deltoid is a cap
+  over the joint and down the arm's outside, not a ball.
+- **Trunk.** A narrower chest and waist, the chest deepest in front, a seat behind the hips, and
+  shoulders that slope into the neck. The skull's base rises to the nape, so a neck shows (most on
+  the hostage; the T's shemagh and the CT's balaclava cover it).
+- **Legs and feet.** A full thigh narrowing to a knee set forward, a calf behind the shin, a slim
+  ankle; the boots a man's length.
+- **Hands.** Fingers and a thumb in place of a box (the near mesh only), from the first-person
+  hands' joints (`client/models/handshape.js`). The right hand is bent down at the wrist onto the
+  pistol grip, 0.9 below its top; before, the fist sat round the grip's top and the receiver's
+  bottom. No lower: a grenade and the knife's handle are put at the same place in the hand, and with
+  the hand 1.4 down they lay on top of the fist. The viewer's zoom 5 frames the hands.
+
+Triangles (the near mesh's budget is now 6,900):
+
+| | near | far |
+|---|---|---|
+| T | 6,708 | 1,602 |
+| CT (helmet) | 6,630 | 1,632 |
+| CT (no helmet) | 6,370 | 1,512 |
+| hostage | 5,542 | 1,460 |
+
+GPU at the bench view, models / world, old and new meshes measured in the same session (the laptop's
+absolute times were twice the baseline's that day, the ratios about 5 % higher):
+
+| | old meshes (2 runs) | new meshes (2 runs) | change |
+|---|---|---|---|
+| near | 0.66, 0.66 | 0.72, 0.71 | +8 % |
+| far | 0.30, 0.30 | 0.32, 0.32 | +8 % |
+
+The cost follows the triangles: a first version of the hands (6-sided fingers, 6,924 triangles for
+the T) measured +17 %. So the kit of the next phases needs a middle mesh for figures 250-520 units
+away, or it will pass the gate of 20 %.
+
+Proportions after (before in brackets):
+
+| measure | T | CT |
+|---|---|---|
+| shoulders across the deltoids | 1.22 (1.35) | 1.21 (1.34) |
+| chest breadth | 1.22 (1.32) | 1.22 (1.31) |
+| chest depth | 1.09 (1.13) | 1.09 (1.13) |
+| waist breadth | 1.08 (1.14) | 1.07 (1.13) |
+| hips across | 1.17 (1.23) | 1.16 (1.23) |
+| upper arm width | 1.16 (1.52) | 1.16 (1.45) |
+| forearm width | 1.14 (1.53) | 1.13 (1.52) |
+| wrist width (glove cuff) | 1.41 ! (1.86) | 1.41 ! (1.85) |
+| thigh width | 1.07 (1.14) | 1.07 (1.13) |
+| knee width | 1.24 (1.39) | 1.26 (1.43) |
+| calf width | 1.21 (1.43) | 1.20 (1.43) |
+| hand breadth | 1.04 (1.11) | 1.03 (1.10) |
+| foot length | 0.95 (0.84) | 0.95 (0.83) |
+
+The head, the joints' distances and the segment lengths are the skeleton's and the hit boxes', and
+did not change.
+
+### What mesh-only work cannot fix
+
+- **The shoulders are too high and too wide.** The joints are 22 % wider apart than a man's and about
+  2 units too high: the top of the deltoid reaches the chin (a man's shoulder top is ~3.5 units under
+  it at this scale), so the figures have almost no neck. Moving the joints down and in (choice B2)
+  changes the skeleton: every hold and the arm clearance tests need tuning again.
+- **The left hand on a rifle** closes on the handguard from the side. A hand cupped under it needs the
+  animator: it puts the left wrist itself on the gun's support point, where the palm should be.
+- **The right hand's place on a rifle's grip** is a compromise: a real hand sits lower, the index
+  finger at the trigger. The animator puts every held thing at one place in the palm, so a hand that
+  low would drop off a grenade and the knife. The knife's handle comes out of the fist's front
+  between thumb and index finger, as the hold points the knife along the forearm.

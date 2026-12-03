@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { buildPlayer, HOLD_RIFLE, HOLD_PISTOL, HOLD_KNIFE, HOLD_C4, HOLD_TIED } from '../client/models/players.js';
-import { PlayerAnimator, holdOf, gunInHand, primeAnimator } from '../client/anim/playeranim.js';
+import { PlayerAnimator, holdOf, gunInHand, primeAnimator, PALM } from '../client/anim/playeranim.js';
 import { PLAYER_SKELETON as S } from '../client/anim/skeleton.js';
 
 const PLAYER_BIND_X = (name) => S.bind[S.bone(name) * 3]; // a bone's x at the bind pose
@@ -26,7 +26,7 @@ function run(a, n, pos, opts = {}) {
 Deno.test('player models: closed, under budget, team looks differ', () => {
   for (const [team, helmet] of [['T', false], ['CT', false], ['CT', true], ['H', false]]) {
     const m = buildPlayer(team, helmet);
-    assert.ok(m.tris <= 6000, `${team} ${m.tris} triangles`);
+    assert.ok(m.tris <= 6900, `${team} ${m.tris} triangles`);
     assert.ok(m.tris > 300);
     // The coarse (far) version: a third of the triangles, the same bones, the same height.
     const c = buildPlayer(team, helmet, true);
@@ -345,6 +345,32 @@ Deno.test('player models: a deltoid covers each shoulder joint; broad shoulders'
       n++;
     }
     assert.ok(n > 30, `${side} deltoid vertices: ${n}`);
+  }
+});
+
+Deno.test('player models: the near hands have fingers; the right one closes round the grip the animator puts in its palm', () => {
+  const lean = Math.tan(20 * Math.PI / 180); // (a grip's rake: its bottom behind its top)
+  for (const team of ['T', 'CT', 'H']) {
+    const m = buildPlayer(team), u8 = new Uint8Array(m.data);
+    for (const side of ['L', 'R']) {
+      const h = S.bone(`hand_${side}`), hy = S.bind[h * 3 + 1], hz = S.bind[h * 3 + 2];
+      let n = 0, far = 0, low = 0;
+      for (let v = 0; v < m.count; v++) {
+        if (u8[v * MESH_STRIDE + 15] !== h) continue;
+        // Along the hand from the wrist, toward what it holds (the bind pose's x), and up.
+        const x = m.positions[v * 3], along = Math.abs(m.positions[v * 3 + 1]) - Math.abs(hy), z = m.positions[v * 3 + 2] - hz;
+        n++;
+        if (x > 0.6) far++; // finger ends on the grip's far side
+        if (z < -1.5) low++;
+        assert.ok(Math.hypot(x, along - PALM, z) < 5.5, 'the hand stays a hand');
+        if (side === 'L') continue;
+        // The grip: its top PALM ahead of the wrist on its axis, leaning back below (0.45 by 0.5 of its section).
+        assert.ok(!(Math.abs(x) < 0.45 && Math.abs(along - (PALM + z * lean)) < 0.5 && z > -2.6 && z < 0),
+          `${team} right hand vertex inside the grip (${x.toFixed(2)}, ${along.toFixed(2)}, ${z.toFixed(2)})`);
+      }
+      assert.ok(n > 600 && far > 60, `${team} ${side} hand: ${n} vertices, ${far} past the grip`);
+      if (side === 'R') assert.ok(low > 100, `${team} right hand down on the grip (${low} vertices below its top)`);
+    }
   }
 });
 

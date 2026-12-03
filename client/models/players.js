@@ -8,6 +8,7 @@
 
 import { MeshBuilder, FINISH, finish, shade } from '../gl/meshkit.js';
 import { PLAYER_SKELETON as S } from '../anim/skeleton.js';
+import { fingerJoints, segment } from './handshape.js';
 
 // How a weapon is held (client/anim/playeranim.js).
 export const HOLD_RIFLE = 0;
@@ -76,9 +77,10 @@ const TORSO = (q) => {
 // the clavicle past the joint stayed behind when the arm hung down and folded into a corner.
 const ARM = chain(1, [[3.5, 'spine_3'], [7, 'clavicle_L'], [9.2, 'arm_upper_L'], [19.75, 'arm_upper_L'],
   [23.75, 'arm_lower_L'], [31.75, 'arm_lower_L'], [33.75, 'hand_L']], true);
-// The deltoid: a ball on the shoulder joint, more the arm's than the clavicle's, so the
-// arm's root stays covered however the arm swings.
-const DELTOID = () => [B('clavicle_L'), B('arm_upper_L'), 0.65];
+// The deltoid: a cap over the shoulder joint that runs down the upper arm to where the muscle
+// ends, more the arm's than the clavicle's over the joint (so the arm's root stays covered
+// however the arm swings) and all the arm's further down it.
+const DELTOID = (q) => [B('clavicle_L'), B('arm_upper_L'), 0.6 + 0.4 * Math.min(1, Math.max(0, (Math.abs(q[1]) - 9.75) / 3.5))];
 const LEG = chain(2, [[2.5, 'ankle_L'], [5.5, 'leg_lower_L'], [18, 'leg_lower_L'], [22, 'leg_upper_L'],
   [33, 'leg_upper_L'], [38, 'pelvis']]);
 
@@ -88,14 +90,18 @@ const HEAD_PROFILE = [[0, 59.4], [2.6, 59.9], [3.4, 60.6], [3.85, 61.6], [4.15, 
 const HEAD_PROFILE_FAR = [[0, 59.4], [2.6, 59.9], [3.7, 61.2], [4.2, 63.2], [4.2, 65.8], [3.6, 67.9], [2.3, 69.1], [0, 69.5]];
 const smooth01 = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 // The skull over the turned egg (points about x 1): the back of the head deeper, flatter
-// toward the nape, the jaw narrower toward the chin; with `face`, the face flatter in front,
-// a brow ridge and the chin forward. Hair and helmets take it without the face.
+// toward the nape, the jaw narrower toward the chin, the underside rising to the nape; with
+// `face`, the face flatter in front, a brow ridge and the chin forward. Hair and helmets take
+// it without the face.
 function headWarp(face) {
-  return ([x, y, z]) => {
+  return ([x, y, z0]) => {
+    let z = z0;
     let u = x - 1;
     const jaw = smooth01((63.8 - z) / 4);
     if (u < 0) u *= z > 61 ? 1 + 0.06 * smooth01((z - 61) / 2) : 1 - 0.3 * jaw;
     const v = y * (1 - 0.32 * jaw);
+    // The skull's base rises from the chin to the nape (the neck shows under it, behind the jaw).
+    if (z < 62.3) z += (62.3 - z) * 0.85 * smooth01((1 - u) / 3.2);
     if (face && u > 2.6) {
       u = 2.6 + (u - 2.6) * (1 - 0.3 * smooth01((u - 2.6) / 1.2));
       const front = smooth01(1 - Math.abs(v) / 3);
@@ -116,10 +122,10 @@ function hairWarp(p) {
 // The boot's sole under the ball and toe, and its heel, as top-down outlines that follow
 // the foot a little wider (the welt): [x, half width] from the front round one side to the
 // back, mirrored across the foot. The far versions coarser.
-const SOLE = [[6.1, 0], [5.9, 1], [5.4, 1.8], [4.6, 2.3], [3.4, 2.45], [2.2, 2.25], [0.6, 2.05]];
-const SOLE_FAR = [[6.1, 0], [5.4, 1.8], [3.4, 2.45], [0.6, 2.05]];
-const HEEL = [[-0.6, 2], [-1.7, 2.05], [-2.4, 1.6], [-2.75, 0.85], [-2.85, 0]];
-const HEEL_FAR = [[-0.6, 2], [-2.3, 1.8], [-2.85, 0]];
+const SOLE = [[7, 0], [6.78, 1.02], [6.2, 1.82], [5.25, 2.3], [3.9, 2.45], [2.4, 2.25], [0.6, 2.05]];
+const SOLE_FAR = [[7, 0], [6.2, 1.82], [3.9, 2.45], [0.6, 2.05]];
+const HEEL = [[-0.6, 2], [-1.9, 2.05], [-2.7, 1.6], [-3.1, 0.85], [-3.2, 0]];
+const HEEL_FAR = [[-0.6, 2], [-2.6, 1.8], [-3.2, 0]];
 // An outline's ring of points at y (the foot's middle), scaled by k about x = cx.
 function soleRing(half, y, k = 1, cx = 0) {
   const pts = half.map(([x, w]) => [cx + (x - cx) * k, y + w * k]);
@@ -127,19 +133,37 @@ function soleRing(half, y, k = 1, cx = 0) {
   return pts;
 }
 
-// Torso sections up the spine (width a across, depth b forward, roundness n: 3 a rounded box,
-// 2 an ellipse): a V, narrow at the waist, broad across the chest, then rounder and narrower
-// over the shoulders, sloping into the neck like a trapezius, so the deltoids and the arms
-// make the shoulders' outline (a square shelf 10 across poked out past them like pads).
-const TORSO_SECTIONS = [[33.5, 6.6, 4.3, 3], [37, 7.4, 4.8, 3], [41, 6.7, 4.4, 3], [46, 7.0, 4.7, 3], [51, 8.6, 5.4, 3],
-  [55, 9.6, 5.3, 2.6], [58, 8.2, 4.5, 2.3], [59.8, 3.6, 2.9, 2.2]];
+// Torso sections up the spine (height, width a across, depth b forward, roundness n: 3 a
+// rounded box, 2 an ellipse, and how far forward its middle is): the seat behind the hips, a
+// narrow waist, the chest broad and forward, then rounder and narrower over the shoulders,
+// sloping into the neck like a trapezius, so the deltoids and the arms make the shoulders'
+// outline (a square shelf 10 across poked out past them like pads). A man's widths plus his
+// clothes (tools/model_measure.js): the chest was a third too broad.
+const TORSO_SECTIONS = [[33.5, 6.5, 4.3, 3, -0.2], [37, 7.2, 4.9, 3, -0.4], [41, 6.3, 4.2, 3, 0], [46, 6.7, 4.5, 3, 0.1],
+  [51, 7.9, 5.2, 3, 0.3], [55, 8.7, 5.0, 2.6, 0.1], [57.7, 7.5, 4.1, 2.3, -0.1], [59.3, 3.1, 2.7, 2.2, -0.1]];
 const torsoAt = (grow = 0, from = 0, to = TORSO_SECTIONS.length) => TORSO_SECTIONS.slice(from, to)
-  .map(([z, a, bb, n]) => ({ at: [0, 0, z], a: a + grow, b: bb + grow, n }));
+  .map(([z, a, bb, n, x]) => ({ at: [x, 0, z], a: a + grow, b: bb + grow, n }));
+
+// The players' hands: closed round a pistol grip (HAND_CURL, handshape.js), HAND_SIZE times the
+// first-person hands (a gloved hand beside a sleeved wrist). client/anim/playeranim.js puts the
+// gun's grip, its top, PALM ahead of the right wrist on the forearm's axis, where the web of
+// the hand lies: so the right hand is bent down at the wrist by the grip's lean (HAND_TILT,
+// the rake of the guns' grips) and closes round the grip HAND_DEPTH below its top (no deeper:
+// a grenade and the knife's handle are put at the same place, and at 1.4 they lay on top of
+// the fist). The left hand closes round the wrist's own axis, a little under it: the
+// animator puts that wrist on the handguard, or beside the pistol's grip at its middle.
+const PALM = 1.6;
+const HAND_SIZE = 1.12;
+const HAND_TILT = 20;
+const HAND_DEPTH = 0.9;
+const HAND_CURL = { cx: 1.8, cy: 1.25, r: 0.6, rx: 0.85 };
+const HAND_JOINTS = fingerJoints(HAND_CURL);
+const HAND_THUMB = [[0.9, 0.1, 1.2], [2.2, 0.05, 1.6], [3.4, 0.15, 1.55]]; // forward along the palm's top, clear of a receiver
 
 // team: 'T', 'CT' or 'H' (hostage); helmet: CTs show a helmet only when they own one.
 // coarse: the far version (client/gl/playermodels.js past FAR_LOD): the same tubes and
 // bones with fewer segments and without the small parts (eyes, pouches,
-// buckle, thumb), under 1,500 triangles; from a distance it prints the same silhouette.
+// buckle, fingers), under 1,700 triangles; from a distance it prints the same silhouette.
 export function buildPlayer(team, helmet = false, coarse = false) {
   const L = LOOKS[team] || T_LOOK;
   const b = new MeshBuilder().bevel(0.3);
@@ -149,28 +173,30 @@ export function buildPlayer(team, helmet = false, coarse = false) {
   // Torso: the trousers' hips, the jacket from the belt up, blended up the spine.
   b.skin(TORSO).color(L.pants).sweep(torsoAt(0, 0, 3), sg(16), [1, 0, 0]);
   b.color(L.jacket).sweep(torsoAt(-0.05, 2), sg(16), [1, 0, 0]);
-  b.color(L.belt).sweep([{ at: [0, 0, 39.2], a: 7.25, b: 4.75, n: 3 }, { at: [0, 0, 40.6], a: 7.1, b: 4.65, n: 3 }], sg(16),
+  b.color(L.belt).sweep([{ at: [-0.15, 0, 39.2], a: 7.0, b: 4.75, n: 3 }, { at: [-0.05, 0, 40.6], a: 6.75, b: 4.55, n: 3 }], sg(16),
     [1, 0, 0], 'flat');
   if (fine) {
-    b.color(shade(L.belt, 1.6)).rbox(0.5, 1.6, 1.2, 0.2, 4.8, 0, 39.9, 1); // buckle
+    b.color(shade(L.belt, 1.6)).rbox(0.5, 1.6, 1.2, 0.2, 4.6, 0, 39.9, 1); // buckle
   }
   if (L.vest) { // chest rig / plate carrier over the jacket, pouches on the front
     b.color(L.vest).sweep(torsoAt(0.45, 2, 7), sg(16), [1, 0, 0], 'flat');
     if (fine) {
       b.color(shade(L.vest, 1.25));
-      for (const y of [-3.2, 0, 3.2]) b.rbox(1.5, 2.6, 3.4, 0.5, 5.9, y, 46.5, 1);
-      if (team === 'CT') b.rbox(1.2, 3, 2.2, 0.4, 5.9, -4.3, 52, 1); // radio pouch
-      b.color(L.vest).rbox(2.2, 3, 1.2, 0.5, 0, 7, 58.4, 1).rbox(2.2, 3, 1.2, 0.5, 0, -7, 58.4, 1); // shoulder straps
+      for (const y of [-3.1, 0, 3.1]) b.rbox(1.5, 2.6, 3.4, 0.5, 5.75, y, 46.5, 1);
+      if (team === 'CT') b.rbox(1.2, 3, 2.2, 0.4, 5.85, -4.1, 52, 1); // radio pouch
+      b.color(L.vest).rbox(2.2, 2.8, 1.1, 0.5, 0, 6.1, 58.05, 1).rbox(2.2, 2.8, 1.1, 0.5, 0, -6.1, 58.05, 1); // shoulder straps
     }
   } else if (fine) {
-    b.color(shade(L.jacket, 1.12)).sweep([{ at: [0, 0, 57.8], a: 4.2, b: 3.4 }, { at: [0, 0, 59.4], a: 3.9, b: 3.1 }],
+    b.color(shade(L.jacket, 1.12)).sweep([{ at: [0, 0, 57.8], a: 3.7, b: 3.3 }, { at: [0.1, 0, 59.9], a: 3.0, b: 2.8 }],
       12, [1, 0, 0], 'flat'); // shirt collar
   }
   b.skin();
 
   // Neck and head. The head is a turned egg the warp shapes into a skull (headWarp): with
   // a face, the far version too; features only on the near one.
-  b.bone(B('neck_0')).color(team === 'H' ? SKIN : L.head).push().translate(0.3, 0, 58).lathe([[2.4, 0], [2.1, 3.6]], sg(12)).pop();
+  // (the neck up into the skull's base: it shows between the trapezius and the jaw)
+  b.bone(B('neck_0')).color(team === 'H' ? SKIN : L.head).push().translate(0.2, 0, 58)
+    .lathe([[2.35, 0], [2.1, 2.2], [2.15, 4.3]], sg(12)).pop();
   b.bone(B('head_0')).color(L.head).warp(headWarp(true)).push().translate(1, 0, 0)
     .lathe(coarse ? HEAD_PROFILE_FAR : HEAD_PROFILE, coarse ? sg(16) : 18).pop().warp();
   // Eyes on the face at x0 (its front at eye height): a white with a dark pupil, and a brow
@@ -218,63 +244,96 @@ export function buildPlayer(team, helmet = false, coarse = false) {
       sg(16)).pop().warp();
   }
 
+  let hands = 0;
   b.mirror((m) => {
-    // Arms (T-pose along +y): the deltoid on the joint, then one tube from inside it to the
-    // wrist, a full upper arm, the forearm swelling below the elbow and tapering to the wrist.
+    // Arms (T-pose along +y), a man's widths in a sleeve (they were half as wide again, the
+    // forearm as thick as the upper arm): one tube from the joint to the wrist, deeper than
+    // wide over the biceps and triceps, narrow at the elbow, the forearm swelling below it and
+    // tapering to the wrist; the deltoid a cap over the joint, a little proud of the arm in
+    // front, behind and on top, ending inside the arm where the muscle does.
     const [, sy, sz] = bind('arm_upper_L'), [, ey] = bind('arm_lower_L'), [, hy] = bind('hand_L');
-    // (round over the joint, a little in, its top a little over the sloping shelf: the shoulder's cap)
-    m.skin(DELTOID).color(L.jacket).push().translate(0.2, sy - 0.3, sz - 1).sphere(3.35, sg(12), coarse ? 2 : 6).pop();
-    m.skin(ARM).sweep([{ at: [0, sy, sz], a: 3.2, b: 3.3 }, // (its round end centered on the joint: a ball in any turn)
-      { at: [0, sy + 2.5, sz], a: 3.1, b: 3.2 }, { at: [0, sy + 7, sz], a: 2.9, b: 3.0 }, { at: [0, ey, sz], a: 2.6, b: 2.7 }, { at: [0, ey + 3.2, sz], a: 2.95, b: 2.8 },
-      { at: [0, ey + 7, sz], a: 2.5, b: 2.4 }, { at: [0, hy - 2.2, sz], a: 2.0, b: 2.05 }], sg(12));
+    const cap = [{ at: [0.1, sy - 2.4, sz + 0.15], a: 2.2, b: 1.8 },
+      { at: [0.15, sy - 0.4, sz + 0.15], a: 2.8, b: 2.2 }, { at: [0.2, sy + 1.6, sz + 0.15], a: 2.85, b: 2.25 },
+      { at: [0.2, sy + 3.8, sz + 0.1], a: 2.65, b: 2.25 }, { at: [0.2, sy + 5.8, sz], a: 2.3, b: 2.1 }];
+    m.skin(DELTOID).color(L.jacket).sweep(coarse ? [cap[0], cap[2], cap[4]] : cap, sg(12));
+    m.skin(ARM).sweep([{ at: [0, sy, sz], a: 2.5, b: 2.2 }, // (its round end centered on the joint: a ball in any turn)
+      { at: [0.2, sy + 5.5, sz], a: 2.55, b: 2.3 },
+      { at: [0.1, sy + 9.5, sz], a: 2.15, b: 2.05 }, { at: [0, ey, sz], a: 1.95, b: 2.0 }, { at: [0, ey + 2.8, sz], a: 2.1, b: 2.25 },
+      { at: [0, ey + 6.5, sz], a: 1.8, b: 1.8 }, { at: [0, hy - 2.2, sz], a: 1.5, b: 1.4 }], sg(12));
     if (fine) {
       m.color(shade(L.jacket, team === 'H' ? 1.08 : 1.18)).push().translate(0, hy - 3.2, sz).rotate(0, 0, -90)
-        .lathe([[2.2, 0], [2.35, 0.3], [2.35, 1.0], [2.15, 1.3]], 12).pop(); // sleeve end
-      if (L.patch) m.color(L.patch).push().translate(0, sy + 4, sz + 3.3).scale(1.4, 1.4, 0.35).sphere(1, 8, 4).pop();
+        .lathe([[1.62, 0], [1.8, 0.3], [1.8, 1.0], [1.6, 1.3]], 12).pop(); // sleeve end
+      if (L.patch) m.color(L.patch).push().translate(0.2, sy + 3.6, sz + 2.42).scale(1.25, 1.25, 0.3).sphere(1, 8, 4).pop();
     }
-    if (fine) m.color(L.gloves).push().translate(0, hy - 1.6, sz).rotate(0, 0, -90).lathe([[2.05, 0], [2.1, 0.4], [1.9, 1.8]], 12).pop();
+    if (fine) m.color(L.gloves).push().translate(0, hy - 1.6, sz).rotate(0, 0, -90).lathe([[1.5, 0], [1.6, 0.4], [1.45, 1.8]], 12).pop();
     m.skin();
-    // A gloved fist and the thumb along it.
-    m.bone(B('hand_L')).rbox(3.1, 3.5, 3.1, 1.05, 0, hy + 1.6, sz, 1);
-    if (fine) m.push().translate(1.4, hy + 0.6, sz + 0.9).rotate(90, 70).capsule(0.6, 2.4, 8, 2).pop();
+    // The hand (see HAND_CURL): the back of the hand widening from the wrist to the knuckles,
+    // four fingers of three joints curled from the knuckles round the grip's front to its far
+    // side, the thumb forward along the palm's top. Built in the hand's frame (handshape.js: x
+    // along the hand, y toward what it holds, z up), which for this left hand is the mesh's
+    // y, x and z. The far version keeps a fist.
+    const gun = hands++ === 1; // (the mirrored pass: the right hand, the gun's)
+    m.bone(B('hand_L'));
+    if (coarse) m.rbox(3.1, 3.5, 3.1, 1.05, 0, hy + 1.6, sz, 1);
+    else {
+      const k = HAND_SIZE, tilt = gun ? HAND_TILT * Math.PI / 180 : 0, depth = gun ? HAND_DEPTH : 0.5;
+      m.push().translate(0, hy, sz).rotate(0, 90).scale(1, -1, 1) // (the curl's middle onto the grip's axis, `depth` down it)
+        .translate(PALM - depth * Math.tan(tilt) - k * HAND_CURL.cx * Math.cos(tilt), -k * HAND_CURL.cy,
+          k * HAND_CURL.cx * Math.sin(tilt) - depth).rotate(gun ? HAND_TILT : 0).scale(k);
+      m.sweep([{ at: [0.1, -0.05, -0.05], a: 1.1, b: 0.5, n: 3 }, { at: [1.6, -0.05, -0.05], a: 1.4, b: 0.6, n: 3 },
+        { at: [3.3, -0.05, -0.05], a: 1.5, b: 0.55, n: 3 }], 6, [0, 1, 0]);
+      m.rbox(1.4, 2.0, 2.5, 0.7, 0.15, 0.7, 0.1, 1); // the heel of the hand, out of the cuff, behind the grip
+      const bare = team === 'T' ? finish(SKIN, FINISH.SKIN) : L.gloves; // (the T's gloves are fingerless)
+      HAND_JOINTS.fingers.forEach((p, i) => {
+        const r = HAND_JOINTS.radius[i];
+        segment(m.color(L.gloves), p[0], p[1], r, 1, 5);
+        segment(m.color(bare), p[1], p[2], r * 0.95, 1, 5);
+        segment(m, p[2], p[3], r * 0.88, 1, 5);
+      });
+      segment(m.color(L.gloves), HAND_THUMB[0], HAND_THUMB[1], 0.42, 1, 5);
+      segment(m.color(bare), HAND_THUMB[1], HAND_THUMB[2], 0.37, 1, 5);
+      m.color(L.gloves).pop();
+    }
 
-    // Legs, one tube from the hip to the ankle: a full thigh, the calf swelling under the knee.
+    // Legs, one tube from the hip to the ankle, a man's widths in trousers (the knee and calf
+    // were ~1.4 times his): a full thigh narrowing to the knee, the knee forward, the calf
+    // swelling behind the shin under it, a narrow ankle.
     const shoe = team === 'H'; // the hostage's low shoes; the others' boots lace up the shin
     const [, ly] = bind('leg_upper_L');
-    m.skin(LEG).color(L.pants).sweep([{ at: [0, ly, 37.5], a: 4.7, b: 4.9 }, { at: [0.2, ly + 0.2, 31], a: 4.4, b: 4.6 },
-      { at: [0.2, ly, 24], a: 3.7, b: 3.9 }, { at: [0.3, ly, 20], a: 3.2, b: 3.4 }, { at: [-0.2, ly, 16], a: 3.4, b: 3.7 },
-      { at: [0, ly, 11], a: 2.9, b: 3.1 }, { at: [0, ly, 4.5], a: 2.4, b: 2.5 }], sg(12), [1, 0, 0]);
+    m.skin(LEG).color(L.pants).sweep([{ at: [0, ly, 37.5], a: 4.3, b: 4.6 }, { at: [0.2, ly + 0.1, 31], a: 4.0, b: 4.3 },
+      { at: [0.25, ly, 25], a: 3.4, b: 3.6 }, { at: [0.35, ly, 20], a: 2.85, b: 3.0 }, { at: [-0.25, ly, 16.5], a: 2.95, b: 3.15 },
+      { at: [-0.1, ly, 11], a: 2.45, b: 2.55 }, { at: [0, ly, 4.5], a: 2.1, b: 2.15 }], sg(12), [1, 0, 0]);
     if (fine) {
-      if (team === 'T') m.color(shade(L.pants, 0.88)).rbox(4, 1.6, 4.6, 0.6, 0, ly + 4.3, 27, 1); // cargo pocket
-      if (L.pads) m.color(L.pads).rbox(1.6, 4.2, 4.2, 0.7, 3.3, ly, 20, 1); // knee pad
+      if (team === 'T') m.color(shade(L.pants, 0.88)).rbox(3.6, 1.5, 4.2, 0.6, 0.1, ly + 3.75, 27, 1); // cargo pocket
+      if (L.pads) m.color(L.pads).rbox(1.5, 3.8, 3.9, 0.7, 2.95, ly, 20, 1); // knee pad
     }
     // Above the foot: a boot's shaft up the shin (bending with the ankle under it: the leg's
     // skin), laced up a darker tongue, the T's trousers bloused over its top; the hostage's
     // trousers down over low shoes instead.
     if (shoe) {
-      m.color(L.pants).push().translate(0, ly, 0).lathe([[2.8, 2.8], [2.75, 3.6], [2.55, 5.4]], sg(12)).pop(); // the hem
+      m.color(L.pants).push().translate(0, ly, 0).lathe([[2.5, 2.8], [2.45, 3.6], [2.25, 5.4]], sg(12)).pop(); // the hem
     } else {
-      m.color(L.boots).push().translate(0.3, ly, 0).lathe([[2.5, 3], [2.85, 8.4], [3, 8.8]], sg(12)).pop();
+      m.color(L.boots).push().translate(0.1, ly, 0).lathe([[2.25, 3], [2.6, 8.4], [2.75, 8.8]], sg(12)).pop();
       if (fine) {
-        m.color(shade(L.boots, 0.8)).bevel(0).box(0.5, 1.5, 5, 2.75, ly, 6.1); // the tongue
+        m.color(shade(L.boots, 0.8)).bevel(0).box(0.5, 1.5, 5, 2.4, ly, 6.1); // the tongue
         m.color(shade(L.boots, 1.5));
-        for (const z of [4.7, 6.1, 7.5]) m.box(0.15, 1.8, 0.22, 3.05, ly, z); // laces across it
+        for (const z of [4.7, 6.1, 7.5]) m.box(0.15, 1.8, 0.22, 2.7, ly, z); // laces across it
         m.bevel(0.3);
       }
-      if (team === 'T') m.color(L.pants).push().translate(0, ly, 0).lathe([[3, 7.6], [3.35, 8.6], [3, 9.8]], sg(12)).pop();
+      if (team === 'T') m.color(L.pants).push().translate(-0.05, ly, 0).lathe([[2.75, 7.6], [3.1, 8.6], [2.75, 9.8]], sg(12)).pop();
     }
     m.skin();
     // The foot: a tube from the heel to a rounded toe, high over the instep, low and wide at
     // the ball (the heel-toe roll turns it about its heel and ball: HEEL, BALL in playeranim.js),
     // on a darker sole a little wider than it (the welt), its heel a block of its own with a
     // gap under the arch. The hostage's shoes are lower over the instep.
-    m.bone(B('ankle_L')).color(L.boots).sweep([{ at: [-1, ly, 2], a: 1.95, b: 1.75, n: 2.4 },
-      { at: [1, ly, shoe ? 2 : 2.35], a: 2.15, b: shoe ? 1.6 : 2, n: 2.4 }, { at: [3.2, ly, 1.7], a: 2.3, b: 1.3, n: 2.4 },
-      { at: [5, ly, 1.45], a: 2, b: 1, n: 2.2 }], coarse ? 6 : 10, [0, 0, 1]);
+    m.bone(B('ankle_L')).color(L.boots).sweep([{ at: [-1.3, ly, 2], a: 1.9, b: 1.75, n: 2.4 },
+      { at: [1, ly, shoe ? 2 : 2.35], a: 2.1, b: shoe ? 1.6 : 2, n: 2.4 }, { at: [3.7, ly, 1.7], a: 2.3, b: 1.3, n: 2.4 },
+      { at: [5.9, ly, 1.45], a: 2, b: 1, n: 2.2 }], coarse ? 6 : 10, [0, 0, 1]);
     // The sole and the heel from the ground up, the bottom edge rounded (a ring a little
     // inside the outline on the ground), the gap between them under the arch.
     m.color(shade(L.boots, 0.55));
-    for (const [half, top, cx] of [[coarse ? SOLE_FAR : SOLE, 0.75, 3.35], [coarse ? HEEL_FAR : HEEL, 1.15, -1.7]]) {
+    for (const [half, top, cx] of [[coarse ? SOLE_FAR : SOLE, 0.75, 3.8], [coarse ? HEEL_FAR : HEEL, 1.15, -1.9]]) {
       const ring = soleRing(half, ly);
       m.loft(coarse ? [{ z: 0, pts: ring }, { z: top, pts: ring }] :
         [{ z: 0, pts: soleRing(half, ly, 0.9, cx) }, { z: 0.2, pts: ring }, { z: top, pts: ring }]);
