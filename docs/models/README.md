@@ -539,3 +539,61 @@ Not looked at: a collapsed body's neck up close (the viewer's close cameras fram
 figure), a headshot's fall, a carried hostage, the figures moving in a game (stills only),
 the far meshes up close (the T's far scarf has 6 sides against the torso's 6: its edge was not
 checked), the first-person view (unchanged).
+
+## Phase 5: budget and performance (2026-12-03)
+
+The plan's gate: the models pass at most 20 % dearer than with the first meshes, else a middle
+mesh (which Phase 2a already added). Measured after the kit, the folds and the neck.
+
+### The gate
+
+`tools/model_sheet.js --bench`: the nine bots in a row 300 units ahead, the models pass against
+the world pass. The first meshes are `client/models/players.js` of `dea5333`, the last commit
+before Phase 1, swapped in (with the `LOD_*` export line added; its far flag reads `LOD_MID` as
+far, so it has no middle mesh). Old and new alternated, three runs each:
+
+| meshes | first (old) | today's | |
+|---|---|---|---|
+| what the game draws at 300 units | 0.641, 0.663, 0.612 (near) | 0.685, 0.674, 0.677 (middle) | 6 % more |
+| all nine as near meshes | 0.641, 0.663, 0.612 | 0.733, 0.739, 0.775 | 17 % more |
+| all nine as far meshes | 0.319, 0.300, 0.289 | 0.308, 0.312, 0.304 | 3 % more, the runs overlap |
+
+The gate holds. As near meshes the margin is 3 points: detail added to the near mesh from here
+on has to take some away. The middle mesh is 9 % cheaper than the near one (0.68 against 0.75);
+it differs by the fists and the smallest kit only, since parts taken off it showed at the switch
+(Phase 2a). A leaner one was not tried.
+
+### Budgets
+
+Kept as the tests hold them, tighter than the plan's 9,000 for the near mesh: 7,100 / 6,400 /
+1,700 triangles (near / middle / far). Today: T 6,920 / 6,268 / 1,694, CT with helmet 6,986 /
+6,298 / 1,524, hostage 5,614 / 4,998 / 1,340. Vertices after indexing: T 6,446 / 5,498 / 2,129,
+CT with helmet 6,759 / 5,739 / 1,933, hostage 5,052 / 4,176 / 1,672 (about a vertex a triangle:
+the kit is many small parts with hard edges). The far mesh is also the sun shadow's, so it is
+drawn twice for a figure in the sun: its budget stays.
+
+### Building the meshes at the page's start
+
+The page builds 12 player meshes (three figures and the hostage, three levels) and every gun
+before anything shows, in code V8 has not optimized yet. A CPU profile of a cold load in a
+headless Edge (1 ms samples, a fresh profile each time; the times vary from load to load):
+
+- **Before:** `build` 1.2-1.4 s and `tri` 0.44-0.50 s, of them `buildPlayer` ~1.0 s and
+  `buildGun` 0.7-0.9 s. `smoothNormals` alone 0.96-1.09 s: a string key per corner, made twice,
+  and a Map of arrays.
+- **After:** `build` 0.26-0.64 s and `tri` 0.19-0.36 s (three loads). `smoothNormals` chains the
+  corners of a place through an open-addressed table of numbers; `tri` has index loops in place
+  of array destructuring, which goes through the iterator protocol in unoptimized code.
+- In Deno, cold: the players 516 to 262 ms, the guns 440 to 278 ms.
+
+Every mesh is the same bytes (data, positions and normals hashed before and after): the 12
+player meshes, 87 gun meshes with and without silencers, the defuser and the C4's glint, arms
+and hands, the mannequin, 19 effect meshes. The sums run in the same order as before.
+
+Open, not looked into: in those loads `program` (client/gl/program.js, compiling and linking the
+shaders) took 3-4 s, more than the meshes did. The headless Edge draws with the laptop's GPU
+(ANGLE on Direct3D 11, read from the page), and each load had a fresh profile, so no shader
+cache: a first visit's cost, not this phase's.
+
+Not measured: a load with a warm shader cache, a phone, the frame's CPU time (the bones and the
+draws did not change).

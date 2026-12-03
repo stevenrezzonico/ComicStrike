@@ -207,33 +207,40 @@ export class MeshBuilder {
   // transforms keep the winding outward. A loose triangle (outside a primitive) stands
   // alone: flat.
   tri(a, b, c) {
-    const m = this.m, w = this.warpFn;
-    const p = [a, b, c].map(([x, y, z]) => [
-      m[0] * x + m[1] * y + m[2] * z + m[3],
-      m[4] * x + m[5] * y + m[6] * z + m[7],
-      m[8] * x + m[9] * y + m[10] * z + m[11],
-    ]).map((q) => (w ? w(q) : q));
+    // (index loops and no destructuring: this runs over 100,000 times at a page's start, before V8
+    // has optimized it, where array destructuring goes through the iterator protocol)
+    const m = this.m, w = this.warpFn, p = [a, b, c];
+    for (let i = 0; i < 3; i++) {
+      const x = p[i][0], y = p[i][1], z = p[i][2];
+      const q = [m[0] * x + m[1] * y + m[2] * z + m[3], m[4] * x + m[5] * y + m[6] * z + m[7], m[8] * x + m[9] * y + m[10] * z + m[11]];
+      p[i] = w ? w(q) : q;
+    }
     const det = m[0] * (m[5] * m[10] - m[6] * m[9]) - m[1] * (m[4] * m[10] - m[6] * m[8]) +
       m[2] * (m[4] * m[9] - m[5] * m[8]);
-    if (det < 0) [p[1], p[2]] = [p[2], p[1]];
+    if (det < 0) {
+      const q = p[1];
+      p[1] = p[2];
+      p[2] = q;
+    }
     const ux = p[1][0] - p[0][0], uy = p[1][1] - p[0][1], uz = p[1][2] - p[0][2];
     const vx = p[2][0] - p[0][0], vy = p[2][1] - p[0][1], vz = p[2][2] - p[0][2];
     const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
     const l = Math.hypot(nx, ny, nz);
     if (l < 1e-9) return this; // degenerate: nothing to see
-    const rgb = (this.paintFn && this.paintFn([0, 1, 2].map((k) => (p[0][k] + p[1][k] + p[2][k]) / 3))) || this.rgb;
-    for (const q of p) {
+    const mid = this.paintFn && [(p[0][0] + p[1][0] + p[2][0]) / 3, (p[0][1] + p[1][1] + p[2][1]) / 3, (p[0][2] + p[1][2] + p[2][2]) / 3];
+    const rgb = (mid && this.paintFn(mid)) || this.rgb;
+    for (let i = 0; i < 3; i++) {
+      const q = p[i];
       this.pos.push(q[0], q[1], q[2]);
       this.nrm.push(nx / l, ny / l, nz / l);
       this.col.push(rgb[0], rgb[1], rgb[2]);
       this.fins.push(this.fin);
       if (this.skinFn) {
-        let [a, b, w] = this.skinFn(q);
-        if (this.boneMap) [a, b] = [this.boneMap[a], this.boneMap[b]];
-        if (w > 0.5) [a, b, w] = [b, a, 1 - w];
-        this.bones.push(a);
-        this.bones2.push(b);
-        this.weights.push(Math.max(0, w));
+        const sk = this.skinFn(q), swap = sk[2] > 0.5; // (the heavier bone first)
+        const b1 = this.boneMap ? this.boneMap[sk[0]] : sk[0], b2 = this.boneMap ? this.boneMap[sk[1]] : sk[1];
+        this.bones.push(swap ? b2 : b1);
+        this.bones2.push(swap ? b1 : b2);
+        this.weights.push(Math.max(0, swap ? 1 - sk[2] : sk[2]));
       } else {
         this.bones.push(this.boneIndex);
         this.bones2.push(this.boneIndex);
@@ -556,26 +563,50 @@ function smoothNormals(pos, faceNrm, groups, creases, hards) {
     const cos = (ux * wx + uy * wy + uz * wz) / ((Math.hypot(ux, uy, uz) * Math.hypot(wx, wy, wz)) || 1);
     weight[v] = Math.acos(Math.max(-1, Math.min(1, cos))) * cross;
   }
-  const key = (v) => `${groups[(v / 3) | 0]}:${Math.round(pos[v * 3] * 1e3)},${Math.round(pos[v * 3 + 1] * 1e3)},` +
-    `${Math.round(pos[v * 3 + 2] * 1e3)}`;
-  const at = new Map(); // key -> the triangle corners there
-  for (let v = 0; v < tris * 3; v++) {
-    const k = key(v);
-    if (!at.has(k)) at.set(k, []);
-    at.get(k).push(v);
+  // The corners at one place of one primitive (a place: the position to a thousandth), chained
+  // in their order: `head` is a place's first corner, `next` the one after. An open-addressed
+  // table of the places' first corners, compared by number (a string key per corner and a Map
+  // of arrays were over a third of the time to build a player or a gun).
+  const n = tris * 3, mask = (1 << Math.ceil(Math.log2(n * 2 + 2))) - 1;
+  const table = new Int32Array(mask + 1).fill(-1);
+  const qx = new Int32Array(n), qy = new Int32Array(n), qz = new Int32Array(n);
+  const head = new Int32Array(n), tail = new Int32Array(n), next = new Int32Array(n).fill(-1);
+  for (let v = 0; v < n; v++) {
+    const g = groups[(v / 3) | 0];
+    const x = qx[v] = Math.round(pos[v * 3] * 1e3), y = qy[v] = Math.round(pos[v * 3 + 1] * 1e3), z = qz[v] = Math.round(pos[v * 3 + 2] * 1e3);
+    let h = Math.imul(g ^ 0x811c9dc5, 0x01000193);
+    h = Math.imul(h ^ x, 0x01000193);
+    h = Math.imul(h ^ y, 0x01000193);
+    h = Math.imul(h ^ z, 0x01000193);
+    for (let s = (h ^ (h >>> 15)) & mask; ; s = (s + 1) & mask) {
+      const u = table[s];
+      if (u < 0) {
+        table[s] = head[v] = tail[v] = v;
+        break;
+      }
+      if (qx[u] === x && qy[u] === y && qz[u] === z && groups[(u / 3) | 0] === g) {
+        head[v] = u;
+        next[tail[u]] = v;
+        tail[u] = v;
+        break;
+      }
+    }
   }
   const out = new Float32Array(faceNrm.length);
-  for (let v = 0; v < tris * 3; v++) {
-    const t = (v / 3) | 0, f = t * 9;
-    const near = at.get(key(v)).filter((w) => {
+  for (let v = 0; v < n; v++) {
+    const t = (v / 3) | 0, f = t * 9, crease = creases[t], first = head[v];
+    // (a corner there counts when its face is within the crease angle of this one's)
+    let hardOnly = hards[t] === 1;
+    for (let w = first; w >= 0 && !hardOnly; w = next[w]) {
       const u = (w / 3) | 0, g = u * 9;
-      return u === t || faceNrm[f] * faceNrm[g] + faceNrm[f + 1] * faceNrm[g + 1] + faceNrm[f + 2] * faceNrm[g + 2] >= creases[t];
-    });
-    const hardOnly = hards[t] === 1 || near.some((w) => hards[(w / 3) | 0] === 1);
+      hardOnly = hards[u] === 1 &&
+        (u === t || faceNrm[f] * faceNrm[g] + faceNrm[f + 1] * faceNrm[g + 1] + faceNrm[f + 2] * faceNrm[g + 2] >= crease);
+    }
     let x = 0, y = 0, z = 0;
-    for (const w of near) {
-      const g = ((w / 3) | 0) * 9;
-      if (hardOnly && hards[(w / 3) | 0] !== 1) continue;
+    for (let w = first; w >= 0; w = next[w]) {
+      const u = (w / 3) | 0, g = u * 9;
+      if (hardOnly && hards[u] !== 1) continue;
+      if (u !== t && !(faceNrm[f] * faceNrm[g] + faceNrm[f + 1] * faceNrm[g + 1] + faceNrm[f + 2] * faceNrm[g + 2] >= crease)) continue;
       x += faceNrm[g] * weight[w];
       y += faceNrm[g + 1] * weight[w];
       z += faceNrm[g + 2] * weight[w];
