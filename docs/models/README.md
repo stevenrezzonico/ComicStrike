@@ -677,3 +677,22 @@ rifle in the left hand (`cl_righthand 0`); in the sandbox a rifle's reload (the 
 of view at its middle), a shotgun and the C4 in hand. Not looked at: a shotgun loading shell by
 shell, the flashbang's open shield hand, the C4's plant, the view through a spectated player's
 eyes, a phone's narrow view.
+
+## The seat, crouched and kneeling
+
+Reported by the user (2026-12-04): crouched or planting, the seat looked like a diaper. The
+hips are a shell on the pelvis alone, and its round lower end reached z 29.6, 7 under the hip
+joints (36.5); a thigh is 4.6 deep there. Standing, the legs hide it; with the thighs folded
+forward it stayed where it was and hung under and behind them, from the side and from behind.
+
+Now the shell's lowest section is at 35 (6.1 across, 3.9 deep; it was 33.5, 6.5 and 4.3) and it
+ends flat in a small crotch at 33.6 (`CROTCH` in `client/models/players.js`), just under the
+legs' tops; the section at 37 is 7.0 by 4.7 (7.2 by 4.9). All three figures and all three mesh
+levels. Standing, the legs' tubes meet at the middle from 31 up, so no gap shows from the front
+or from behind. What is left behind a crouched figure's hips is the top of the thighs' own
+tubes, blended from the pelvis to the thigh, as a man's seat.
+
+Checked in the viewer: the CT crouched from the side and from behind, kneeling to plant from
+the side and from behind, standing from behind, running from the side; the T crouched from the
+side and standing from the front. Not looked at: the hostage, the far mesh, a collapsed body,
+anything in a game.

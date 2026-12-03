@@ -246,9 +246,10 @@ function soleRing(half, y, k = 1, cx = 0) {
 // clothes (tools/model_measure.js): the chest was a third too broad.
 // The top two end the trapezius at the neck's root, low and no wider than the neck (NECK_R):
 // higher and narrower, the round end stood out of a thin neck in the jacket's color, up to the jaw.
-const TORSO_SECTIONS = [[33.5, 6.5, 4.3, 3, -0.2], [37, 7.2, 4.9, 3, -0.4], [41, 6.3, 4.2, 3, 0], [46, 6.7, 4.5, 3, 0.1],
+const TORSO_SECTIONS = [[35, 6.1, 3.9, 3, -0.2], [37, 7.0, 4.7, 3, -0.4], [41, 6.3, 4.2, 3, 0], [46, 6.7, 4.5, 3, 0.1],
   [51, 7.4, 5.2, 3, 0.3], [SZ - 2.5, SY - 1.05, 5.0, 2.6, 0.1], [SZ + 0.2, SY - 2.25, 4.1, 2.3, -0.1],
   [57.2, 5.2, 3.6, 2.2, -0.1], [58.2, 3.1, 2.8, 2.2, 0]];
+const CROTCH = { at: [-0.1, 0, 33.6], a: 4.3, b: 2.7, n: 2.4 }; // the hips' lower end
 const torsoAt = (grow = 0, from = 0, to = TORSO_SECTIONS.length) => TORSO_SECTIONS.slice(from, to)
   .map(([z, a, bb, n, x]) => ({ at: [x, 0, z], a: a + grow, b: bb + grow, n }));
 // The torso's section at any height between the listed ones, grown by `grow`: bands round it.
@@ -428,7 +429,9 @@ export function buildPlayer(team, helmet = false, level = LOD_NEAR) {
 
   // Torso: the trousers' hips, the jacket from the belt up, blended up the spine.
   if (fine) b.paint(trousers(L, (z) => torsoSection(z).at[0]));
-  b.skin(TORSO).color(L.pants).sweep(torsoAt(0, 0, 3), sg(16), [1, 0, 0]).paint();
+  // (the hips end in a small crotch just under the legs' tops: their round end hung 7 under the
+  // hip joints, all the pelvis's, and with the thighs folded, crouched or kneeling, it sagged behind them like a diaper)
+  b.skin(TORSO).color(L.pants).sweep([CROTCH, ...torsoAt(0, 0, 3)], sg(16), [1, 0, 0], 'flat').paint();
   if (fine && team === 'H') b.paint(jacket(L, true));
   b.color(L.torso || L.jacket).sweep(torsoAt(-0.05, 2), sg(16), [1, 0, 0]).paint();
   b.color(L.belt).sweep([{ at: [-0.15, 0, 39.2], a: 7.0, b: 4.75, n: 3 }, { at: [-0.05, 0, 40.6], a: 6.75, b: 4.55, n: 3 }], sg(16),
