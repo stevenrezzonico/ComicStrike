@@ -11,6 +11,7 @@ import { LOOK_GUNS, LOOKS, looksOf } from './models/looks.js';
 import { WEAPONS, WEAPON_ID } from '../shared/weapons.js';
 import { downloadFile } from './demostore.js';
 import { MODES, modeNamed } from '../shared/modes.js';
+import { page } from './turn.js';
 
 const ESCAPE_GRACE_MS = 300; // the Escape that released the mouse must not resume at once
 // Game mode names as shown, in the Mode row's order (shared/modes.js).
@@ -1038,7 +1039,7 @@ export class Menu {
     ctx.fillStyle = '#4b4f55';
     ctx.fillRect(w / 2, 0, w - w / 2, h);
     // Same size as in game: crosshair units scale with the game's screen height.
-    drawCrosshair2d(ctx, this.cv, w, h, globalThis.innerHeight);
+    drawCrosshair2d(ctx, this.cv, w, h, page.h); // (the page's height: turned on a phone held upright)
   }
 
   // --- Key binds -----------------------------------------------------------------------
