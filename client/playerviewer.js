@@ -3,6 +3,7 @@
 // the gait, the holds and the shoulders. The toolbar (or ?move=run&gun=ak47&view=side&slow=1)
 // picks how they move, what they hold, the camera, the zoom (2: the chest, 3: the feet, 4: the head up close)
 // and slow motion; drag turns the camera, a double click puts it back. `viewer` (on the page) lets a script pose them at a stride phase.
+// ?sheet=60|150|400 shows them instead as a game prints them that many pixels tall (drawSheet).
 
 import { Renderer } from './gl/renderer.js';
 import { SkinnedRenderer, SkinnedMesh, IDENTITY_SKIN } from './gl/skinned.js';
@@ -94,7 +95,102 @@ const overlay = {
   },
 };
 
+// ?sheet=60, 150 or 400: the T and the CT as a game prints them on a 1080-line screen (its
+// fov, render scale 2) when they stand that many pixels tall: front, three-quarter, side, back,
+// crouched and the far mesh, each in a cell of its own, seen from a standing eye at the
+// distance that makes them that tall, so the print's distance rules act as in a game. For
+// judging the models before and after a change (tools/model_sheet.js saves the pictures).
+const SHEET = [60, 150, 400].includes(+params.get('sheet')) ? +params.get('sheet') : 0;
+const SHEET_VIEWS = [['front', 180, 0, false], ['3/4', 135, 0, false], ['side', 90, 0, false],
+  ['back', 0, 0, false], ['crouch', 135, 1, false], ['far mesh', 135, 0, true]];
+const SHEET_TEAMS = [['T', false, 'ak47'], ['CT', true, 'm4a1']];
+const TAN_FOV = 0.75; // the game's: fov 90 at 4:3, kept vertical
+const sheet = SHEET ? sheetCells() : null;
+
+function sheetCells() {
+  const pedestal = new SkinnedMesh(gl, new MeshBuilder().color([0.78, 0.7, 0.55]).box(36, 36, 2, 0, 0, -1).build());
+  const settle = (id, pts, duck) => {
+    const a = new PlayerAnimator();
+    for (let k = 0; k < 120; k++) { // (a fixed count: the breathing and sway land the same every time)
+      const i = a.in;
+      i[0] = 1 / 60;
+      i[1] = i[2] = i[3] = i[4] = i[5] = 0;
+      i[6] = duck;
+      a.step(true, holdOf(id), 0, 0, true, pts, id);
+    }
+    return a;
+  };
+  const cells = [];
+  for (const [team, helmet, gunName] of SHEET_TEAMS) {
+    const id = WEAPON_ID[gunName], g = gun(gunName);
+    const fine = new SkinnedMesh(gl, buildPlayer(team, helmet)), coarse = new SkinnedMesh(gl, buildPlayer(team, helmet, true));
+    const stand = settle(id, g.pts, 0), duck = settle(id, g.pts, 1);
+    for (const [label, yaw, crouch, far] of SHEET_VIEWS) {
+      const tag = document.createElement('div');
+      tag.className = 'tag';
+      tag.textContent = `${team} ${label}`;
+      document.body.append(tag);
+      cells.push({ mesh: far ? coarse : fine, anim: crouch ? duck : stand, g, yaw, crouch, tag, vp: new Float32Array(16),
+        gunM: new Float32Array(16) });
+    }
+  }
+  return { cells, pedestal, identity: IDENTITY_SKIN.subarray(0, 16) };
+}
+
+const sheetOverlay = {
+  draw() {
+    for (const c of sheet.cells) {
+      sr.begin(c.vp);
+      sr.draw(sheet.pedestal, IDENTITY_SKIN, IDENTITY_SKIN, light);
+      sr.draw(c.mesh, sheet.identity, c.anim.pose.skin, light);
+      const g = c.g, a = c.anim, md = g.pts.magDir;
+      gunInHand(a.pose, c.gunM, qGun);
+      g.skin[GUN_MAG * 16 + 12] = md ? md[0] * a.magOff : 0;
+      g.skin[GUN_MAG * 16 + 13] = md ? md[1] * a.magOff : 0;
+      g.skin[GUN_MAG * 16 + 14] = md ? md[2] * a.magOff : 0;
+      g.skin[GUN_BOLT * 16 + 12] = -a.boltOff;
+      sr.draw(g.mesh, c.gunM, g.skin, light);
+    }
+    sr.end();
+  },
+};
+
+function drawSheet() {
+  renderer.resize(2, 1); // (the game's default render scale; CSS pixels, as on a 1080-line screen at 100 %)
+  const cw = canvas.clientWidth, ch = canvas.clientHeight, cols = SHEET_VIEWS.length, rows = SHEET_TEAMS.length;
+  // (the small sizes packed into the top left corner, for tools/model_sheet.js to magnify)
+  const w = SHEET < 400 ? Math.max(90, SHEET * 1.1) : cw / cols, h = SHEET < 400 ? SHEET * 1.5 + 30 : ch / rows;
+  const dist = 1080 / (2 * TAN_FOV) * 72 / SHEET, fovY = 2 * Math.atan(TAN_FOV * h / 1080);
+  viewer.area = [Math.min(cw, w * cols), Math.min(ch, h * rows)];
+  sheet.cells.forEach((c, i) => {
+    const x = (i % cols + 0.5) * w, y = (Math.floor(i / cols) + 0.5) * h + 8, mid = c.crouch ? 24 : 36;
+    const pitch = Math.atan2(64 - mid, dist) / DEG; // (a standing eye looking at the figure's middle)
+    const e0 = -Math.cos(c.yaw * DEG) * dist, e1 = -Math.sin(c.yaw * DEG) * dist;
+    viewFromAngles(view, e0, e1, 64, pitch, c.yaw);
+    perspective(proj, fovY, w / h, 4, 4000);
+    proj[0] *= w / cw;
+    proj[5] *= h / ch;
+    proj[8] = -(x / cw * 2 - 1);
+    proj[9] = y / ch * 2 - 1;
+    multiply(c.vp, proj, view);
+    c.tag.style.left = `${x - w / 2 + 6}px`;
+    c.tag.style.top = `${y - h / 2 + 4}px`;
+  });
+  eye[0] = 0;
+  eye[1] = -dist;
+  eye[2] = 64;
+  viewFromAngles(view, 0, -dist, 64, 0, 90);
+  perspective(proj, 2 * Math.atan(TAN_FOV * ch / 1080), cw / ch, 4, 4000);
+  multiply(viewProj, proj, view);
+  invert(invViewProj, viewProj);
+  renderer.zoom = 1;
+  renderer.begin();
+  renderer.render(viewProj, invViewProj, eye, [sheetOverlay]);
+  renderer.composite();
+}
+
 function draw() {
+  if (sheet) return drawSheet();
   const aspect = renderer.resize(1, Math.min(2, devicePixelRatio || 1));
   const [vp, vy] = VIEWS[state.view], pitch = vp + camPitch, yaw = vy + camYaw;
   const dist = 230 / state.zoom, cp = Math.cos(pitch * DEG), at = [36, 36, 54, 5, 63][state.zoom]; // (2: the chest, 3: the feet, 4: the head)
@@ -117,7 +213,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
-  if (!paused) step(dt * state.slow);
+  if (!paused && !sheet) step(dt * state.slow);
   draw();
 }
 
@@ -147,6 +243,7 @@ buttons('slow', ['1', '0.25', '0.1']);
 buttons('zoom', ['1', '2', '3', '4']);
 buttons('focus', ['T', 'CT', 'H']);
 sync();
+if (sheet) bar.style.display = 'none';
 
 let drag = null;
 canvas.addEventListener('pointerdown', (e) => {
