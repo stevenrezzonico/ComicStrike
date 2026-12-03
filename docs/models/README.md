@@ -489,3 +489,52 @@ folds.
 
 Not looked at: the lines while a figure moves in a game (stills only), a headshot's fall, a
 carried hostage, the first-person view (unchanged: its sleeves are arms.js's).
+
+## The neck (2026-12-03)
+
+The user's remark after Phase 4: something is off with the neck of all models. Two things were,
+on all three figures, since Phase 1b:
+
+- **From the front, no neck.** The collars (and the T's wrap) were 6.3 to 7.8 wide, as wide as
+  the head, and reached z 59.3 to 60.2, the chin's height: the shoulders ran as a cone straight to
+  the jaw. The hostage's collar cut into his jaw (a ragged edge). The torso's round end also stood
+  out of the neck up to z 60, in the jacket's color.
+- **From behind, a stalk.** The neck's column was 4.3 to 4.7 wide under a head 7.9 wide (8.9 with
+  the CT's helmet). A man's neck is about 0.78 of his head's breadth (approx., from memory):
+  about 6 here.
+
+Now:
+
+- **The column** is 6 wide at its root, 5.4 under the skull (`NECK_R`), on every mesh level.
+- **The torso's top** is two sections lower and broader: 10.4 wide at z 57.2, 6.2 at 58.2, so the
+  trapezius is a gentle slope from the shoulder to the neck's root and its round end stays inside
+  the column.
+- **A band round the neck's root** (`neckBand`), 1.1 high, ends at z 59.1, under the chin: the
+  hostage's and the CT's stand collar (`COLLAR`), the T's scarf as a roll up to 59.4. Its lower
+  edge is the torso's own section 0.3 proud, with the torso's 16 sides, so the edge is one clean
+  line. A ring of its own shape crossed the torso's slope from facet to facet: the ragged edge.
+- **The straps** over the shoulders (the CT's carrier, the T's rig) run out to y 4.3 and 4.5 at
+  the top, beside the band, and lie along the new slope (`STRAP_UP`).
+
+Tried on the hostage first, side by side: the old collar lowered round the old thin column (a
+neck in view, still a stalk), and the thick column. The thick one answers both.
+
+Triangles near / middle / far: T 6,920 / 6,268 / 1,694, CT with helmet 6,986 / 6,298 / 1,524,
+hostage 5,614 / 4,998 / 1,340. The models pass against the world pass, old and new back to back,
+twice: middle 0.69 and 0.68 old, 0.75 and 0.69 new; near 0.72 and 0.74 old, 0.74 and 0.75 new;
+far 0.28 and 0.32 old, 0.32 and 0.30 new: the bench's noise (the far meshes have the same
+triangle count).
+
+Looked at in the viewer, all three figures: front, three-quarter, side and back; the aim 60
+degrees up and down from the side and behind; the CT bare-headed, also looking down; a crouch and
+a collapse from a distance. In a game (casual practice on de_dust2): the row of bots from the
+front at 178-195 units and from behind at 187-204, near meshes, beside the last version's shots.
+`after-60/150/400.jpg` are the new sheets.
+
+The hit boxes: the neck is now 6 wide against the head box's 9 from z 59 to the chin at 60 (it
+was 4.7: the strip beside the neck that counts as a headshot is 1.5 wide each side, was 2). The
+T's scarf no longer fills that width.
+
+Not looked at: a headshot's fall, a carried hostage, the figures moving in a game (stills only),
+the far meshes up close (the T's far scarf has 6 sides against the torso's 6: its edge was not
+checked), the first-person view (unchanged).

@@ -244,9 +244,11 @@ function soleRing(half, y, k = 1, cx = 0) {
 // sloping into the neck like a trapezius, so the deltoids and the arms make the shoulders'
 // outline (a square shelf 10 across poked out past them like pads). A man's widths plus his
 // clothes (tools/model_measure.js): the chest was a third too broad.
+// The top two end the trapezius at the neck's root, low and no wider than the neck (NECK_R):
+// higher and narrower, the round end stood out of a thin neck in the jacket's color, up to the jaw.
 const TORSO_SECTIONS = [[33.5, 6.5, 4.3, 3, -0.2], [37, 7.2, 4.9, 3, -0.4], [41, 6.3, 4.2, 3, 0], [46, 6.7, 4.5, 3, 0.1],
   [51, 7.4, 5.2, 3, 0.3], [SZ - 2.5, SY - 1.05, 5.0, 2.6, 0.1], [SZ + 0.2, SY - 2.25, 4.1, 2.3, -0.1],
-  [57.3, 4.3, 3.3, 2.2, -0.1], [58.9, 3.0, 2.7, 2.2, -0.1]];
+  [57.2, 5.2, 3.6, 2.2, -0.1], [58.2, 3.1, 2.8, 2.2, 0]];
 const torsoAt = (grow = 0, from = 0, to = TORSO_SECTIONS.length) => TORSO_SECTIONS.slice(from, to)
   .map(([z, a, bb, n, x]) => ({ at: [x, 0, z], a: a + grow, b: bb + grow, n }));
 // The torso's section at any height between the listed ones, grown by `grow`: bands round it.
@@ -256,6 +258,13 @@ function torsoSection(z, grow = 0) {
   const p = TORSO_SECTIONS[i], q = TORSO_SECTIONS[i + 1], t = (z - p[0]) / (q[0] - p[0]), at = (k) => p[k] + (q[k] - p[k]) * t;
   return { at: [at(4), 0, z], a: at(1) + grow, b: at(2) + grow, n: at(3) };
 }
+// A band round the neck's root (a collar, a scarf): its lower edge the torso's own section at
+// z0, `grow` proud of it all round, with as many sides as the torso (16), so the edge is a clean
+// line (a ring of its own shape crossed the torso's slope from facet to facet: a ragged edge);
+// then rings of half width a and half depth b at the heights given, round the neck.
+const NECK_X = 0.2, NECK_R = [[3.0, 0], [2.85, 2.2], [2.7, 4.3]]; // the neck: its middle, its radius by height over 58
+const neckBand = (z0, grow, ...rings) => [torsoSection(z0, grow), ...rings.map(([z, a, bb]) => ({ at: [NECK_X, 0, z], a, b: bb, n: 2.2 }))];
+const COLLAR = [58, 0.3, [59.1, 3.35, 3.15]]; // a shirt's or a combat shirt's stand collar
 // How far forward the torso's surface is at height z, y to the side, grown by `grow`.
 const torsoFront = (z, y = 0, grow = 0) => {
   const t = torsoSection(z, grow);
@@ -281,8 +290,10 @@ const faceAt = (plate, z) => {
   while (i + 2 < plate.length && plate[i + 1][0] < z) i++;
   return plate[i][1] + (plate[i + 1][1] - plate[i][1]) * (z - plate[i][0]) / (plate[i + 1][0] - plate[i][0]);
 };
-// (the strap's middle line over the shoulder at y 3.4, a little off the trapezius: x, z)
-const STRAP = [[3.9, 54.4], [3.85, 55.4], [2.4, 57.7], [0, 58.75], [-2.6, 57.7], [-4.05, 55.4], [-4.3, 54.3]];
+// (the strap's middle line over the shoulder, a little off the trapezius, out to y 4.3 beside
+// the collar: x, y, z; STRAP_UP is its width's direction, the trapezius's fall from the neck)
+const STRAP = [[3.9, 3.4, 54.4], [3.85, 3.4, 55.4], [2.5, 3.9, 57.6], [0, 4.3, 58], [-2.7, 3.9, 57.6], [-4.05, 3.4, 55.4], [-4.3, 3.4, 54.3]];
+const STRAP_UP = (s) => [0, s * 0.9, -0.43];
 function carrier(b, L, close) {
   b.color(shade(L.vest, 1.2)).sweep([41.8, 46, 48.8].map((z) => torsoSection(z, 0.3)), 16, [1, 0, 0], 'flat'); // cummerbund
   b.color(L.vest);
@@ -290,7 +301,7 @@ function carrier(b, L, close) {
     b.sweep(plate.map(([z, x, a]) => ({ at: [x - sign * PLATE_DEPTH, 0, z], a, b: PLATE_DEPTH, n: 4 })), 12, [1, 0, 0], 'flat');
   }
   for (const s of [-1, 1]) { // (tilted outward down, as the shoulder falls away from the neck)
-    b.sweep(STRAP.map(([x, z]) => ({ at: [x, s * 3.4, z], a: 0.3, b: 0.9, n: 4 })), 8, [0, s * 0.79, -0.61], 'flat');
+    b.sweep(STRAP.map(([x, y, z]) => ({ at: [x, s * y, z], a: 0.3, b: 0.9, n: 4 })), 8, STRAP_UP(s), 'flat');
   }
   b.color(L.pouch);
   for (const y of [-3.1, 0, 3.1]) pouch(b, 1.3, 2.7, 3.6, faceAt(PLATE_FRONT, 46.3) + 0.45, y, 46.3); // magazines
@@ -317,9 +328,9 @@ function carrier(b, L, close) {
 // the flaps' toggles.
 const RIG_CUT = 2.6; // (the panel ends where the torso's surface is this far forward: y about 6.8)
 const rigFront = ([x, y, z]) => [x < RIG_CUT ? RIG_CUT + (x - RIG_CUT) * 0.05 : x, y, z];
-// (the straps' middle lines, a little off the body: over the shoulder at y 3.4 as x, z; then
-// down the back to the other side as x, y, z)
-const RIG_STRAP = [[5.7, 50.3], [5.15, 52.5], [3.85, 55.4], [2.4, 57.7], [0, 58.75], [-2.6, 57.7], [-4.05, 55.4]];
+// (the straps' middle lines, a little off the body, as x, y, z: over the shoulder, out to y 4.5
+// beside the scarf; then down the back to the other side)
+const RIG_STRAP = [[5.7, 3.4, 50.3], [5.15, 3.4, 52.5], [3.85, 3.4, 55.4], [2.5, 4, 57.5], [0, 4.5, 57.9], [-2.7, 4, 57.5], [-4.05, 3.4, 55.4]];
 const RIG_CROSS = [[-4.1, 3.4, 55.5], [-5.05, 2.3, 52.6], [-5.1, 0.6, 49.8], [-4.85, -1.4, 47.2], [-4.6, -3.2, 45]];
 const DRAPE = [[3.3, 58, 2.9, 0.5], [4.25, 55.5, 2.6, 0.45], [5.2, 53, 1.5, 0.4], [5.7, 51.3, 0.3, 0.25]]; // x, z, half width, half thickness
 function chestRig(b, L, level) {
@@ -327,11 +338,12 @@ function chestRig(b, L, level) {
   b.color(L.vest).warp(rigFront).sweep([43.3, 46, 50.6].map((z) => torsoSection(z, 0.4)), seg, [1, 0, 0], 'flat').warp();
   if (!coarse) b.sweep([44.3, 45.5].map((z) => torsoSection(z, 0.2)), seg, [1, 0, 0], 'flat'); // the strap round the waist
   for (const s of [-1, 1]) {
-    b.sweep(RIG_STRAP.map(([x, z]) => ({ at: [x, s * 3.4, z], a: 0.25, b: 0.9, n })), sides, [0, s * 0.79, -0.61], 'flat');
+    b.sweep(RIG_STRAP.map(([x, y, z]) => ({ at: [x, s * y, z], a: 0.25, b: 0.9, n })), sides, STRAP_UP(s), 'flat');
     b.sweep(RIG_CROSS.map(([x, y, z]) => ({ at: [x - (s > 0 ? 0.12 : 0), s * y, z], a: 0.9, b: 0.2, n })), sides, [-1, 0, 0], 'flat');
   }
-  const wrap = [{ at: [0.2, 0, 57.3], a: 3.9, b: 3.5 }, { at: [0.3, 0, 58.8], a: 3.8, b: 3.5 }, { at: [0.3, 0, 60.2], a: 3, b: 2.9 }];
-  b.color(L.head).sweep(coarse ? [wrap[0], wrap[2]] : wrap, coarse ? 6 : 12, [1, 0, 0], ends);
+  // (a roll round the neck's root, the neck's column showing over it at the sides and behind)
+  const wrap = neckBand(57.9, 0.3, [58.6, 3.95, 3.6], [59.4, 3.4, 3.2]);
+  b.color(L.head).sweep(coarse ? [wrap[0], wrap[2]] : wrap, coarse ? 6 : 16, [1, 0, 0], 'flat');
   b.sweep(DRAPE.map(([x, z, a, bb]) => ({ at: [x, 0, z], a, b: bb })), coarse ? 4 : 8, [1, 0, 0], ends);
   if (coarse) return;
   for (const y of [-2.9, 0, 2.9]) {
@@ -426,7 +438,7 @@ export function buildPlayer(team, helmet = false, level = LOD_NEAR) {
   }
   if (kit) {
     carrier(b, L, close);
-    b.color(L.torso).sweep([{ at: [0.15, 0, 57.8], a: 3.15, b: 2.9 }, { at: [0.2, 0, 59.3], a: 3, b: 2.75 }], 12, [1, 0, 0], 'flat'); // collar
+    b.color(L.torso).sweep(neckBand(...COLLAR), 16, [1, 0, 0], 'flat'); // collar
     b.color(L.pouch);
     for (const y of [3.2, 4.9]) pouch(b, 1, 1.4, 2.6, 4.75 - (y - 3.2) * 0.3, y, 39.8); // pistol magazines on the belt, left
     pouch(b, 1.6, 3.2, 3.4, -5.1, -4.4, 38.6); // a dump pouch behind the right hip
@@ -435,16 +447,14 @@ export function buildPlayer(team, helmet = false, level = LOD_NEAR) {
   } else if (L.vest) { // the CT's far mesh: a plain vest
     b.color(L.vest).sweep(torsoAt(0.45, 2, 7), sg(16), [1, 0, 0], 'flat');
   } else if (fine) {
-    b.color(shade(L.jacket, 1.12)).sweep([{ at: [0, 0, 58.2], a: 3.5, b: 3.1 }, { at: [0.1, 0, 60.1], a: 2.9, b: 2.7 }],
-      12, [1, 0, 0], 'flat'); // shirt collar
+    b.color(shade(L.jacket, 1.12)).sweep(neckBand(...COLLAR), 16, [1, 0, 0], 'flat'); // shirt collar
   }
   b.skin();
 
   // Neck and head. The head is a turned egg the warp shapes into a skull (headWarp): with
   // a face, the far version too; features only on the near one.
   // (the neck up into the skull's base: it shows between the trapezius and the jaw)
-  b.bone(B('neck_0')).color(team === 'H' ? SKIN : L.head).push().translate(0.2, 0, 58)
-    .lathe([[2.35, 0], [2.1, 2.2], [2.15, 4.3]], sg(12)).pop();
+  b.bone(B('neck_0')).color(team === 'H' ? SKIN : L.head).push().translate(NECK_X, 0, 58).lathe(NECK_R, sg(12)).pop();
   b.bone(B('head_0')).color(L.head).warp(headWarp(true)).push().translate(1, 0, 0)
     .lathe(coarse ? HEAD_PROFILE_FAR : HEAD_PROFILE, coarse ? sg(16) : 18).pop().warp();
   // Eyes on the face at x0 (its front at eye height): a white with a dark pupil, and a brow
