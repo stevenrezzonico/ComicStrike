@@ -69,6 +69,7 @@ import { Blasts } from './gl/blast.js';
 import { BombFx } from './bombfx.js';
 import { PASS } from './gl/gputimer.js';
 import { DynamicResolution, SLOW_MS } from './dynres.js';
+import { LoadGuard, lighterVideo } from './loadguard.js';
 import { modelLight } from './gl/skinned.js';
 import { crosshairLayout } from './gl/crosshair.js';
 import { perspective, viewFromAngles, viewFromEye, multiply, invert, CLIP_ALL } from './gl/mat4.js';
@@ -186,9 +187,23 @@ onNewGame(() => {
 // A lost context (a GPU reset, a driver update) takes every buffer, texture and program with it,
 // and nothing here rebuilds them: say so, rather than leave a frozen picture.
 let glLost = false;
+// A page that dies while a map loads, or loses its context, plays its next game a step lighter
+// (client/loadguard.js). A context lost while the page is hidden is the browser taking the
+// memory back (a phone switching apps), not too much to draw: nothing changes then.
+let loadStore = null;
+try {
+  loadStore = localStorage;
+} catch { /* storage blocked */ }
+const loadGuard = new LoadGuard(loadStore, navigator.locks);
+addEventListener('pagehide', () => loadGuard.end()); // leaving on purpose is no crash
+// Nor a hidden tab the browser discards (a phone switching apps): it gets no pagehide.
+document.addEventListener('visibilitychange', () => document.hidden && loadGuard.end());
 canvas.addEventListener('webglcontextlost', () => {
   glLost = true;
-  leaveGame('The graphics card was reset (WebGL context lost): reload the page to play again.');
+  loadGuard.end();
+  const lighter = document.visibilityState === 'visible' ? lighterVideo(cv) : '';
+  leaveGame('The graphics card was reset (WebGL context lost): reload the page to play again.' +
+    (lighter ? ` To be safe, ${lighter} (Settings, Video).` : ''));
   menu.root.classList.remove('cover'); // nothing draws it now
 });
 const decals = new Decals(renderer.gl);
@@ -598,6 +613,18 @@ async function loadMap(name) {
   }
   // (the Video tab's backdrop load finishing after a game's took the map from under the game)
   if (load !== mapLoads) throw new Error(`map ${name}: another map's load began`);
+  // From here a load can take the tab down (memory, the GPU): marked until the game has run
+  // on it a while (a map that fails to build is no crash: the mark goes after the same while).
+  loadGuard.begin();
+  try {
+    buildMap(name, buffer, untrusted, tf);
+  } finally {
+    loadGuard.settle();
+  }
+}
+
+// The map's file into the renderer, the collision world and the map's entities (loadMap).
+function buildMap(name, buffer, untrusted, tf) {
   currentMap = name;
   // The radar's overview comes from a worker (it was most of the load: cs_polaris 2 of 2.4 s),
   // started first so it works while the page builds the rest; the radar shows once it is there.
@@ -3276,6 +3303,10 @@ async function startFromEditor() {
 async function start() {
   if (params.get('name')) cv.name.set(params.get('name').slice(0, 31));
   status.style.display = 'none';
+  // The last page died while its map loaded: this one plays a step lighter, and says so.
+  const lighter = (await loadGuard.crashed()) ? lighterVideo(cv) : '';
+  const crashNote = lighter ? `The last game stopped the page while its map loaded: ${lighter} (Settings, Video).` : '';
+  if (crashNote) conWin.print(crashNote);
   requestAnimationFrame(frame);
   if (preview && parent !== globalThis) return startPreview();
   if (params.has('fromeditor')) return startFromEditor();
@@ -3284,7 +3315,7 @@ async function start() {
   // A room link (?room=code) opens on the Play panel: that room's teams.
   if (!['team', 'offline', 'map', 'practice'].some((p) => params.has(p))) {
     loadBackdrop(); // the cover behind the start menu
-    return menu.showStart('', roomCode ? 'play' : '');
+    return menu.showStart(crashNote, roomCode ? 'play' : '');
   }
   const team = { spec: 1, t: 2, ct: 3 }[params.get('team')] || 0;
   const map = params.get('map') || defaultMap(await fetch('/maps.json').then((r) => r.json(), () => [])) || 'de_dust2';
