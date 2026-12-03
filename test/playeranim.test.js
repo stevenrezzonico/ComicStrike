@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { buildPlayer, HOLD_RIFLE, HOLD_PISTOL, HOLD_KNIFE, HOLD_C4, HOLD_TIED } from '../client/models/players.js';
+import { buildPlayer, HOLD_RIFLE, HOLD_PISTOL, HOLD_KNIFE, HOLD_C4, HOLD_TIED, LOD_NEAR, LOD_MID, LOD_FAR } from '../client/models/players.js';
 import { PlayerAnimator, holdOf, gunInHand, primeAnimator, PALM } from '../client/anim/playeranim.js';
 import { PLAYER_SKELETON as S } from '../client/anim/skeleton.js';
+import { PlayerModels } from '../client/gl/playermodels.js';
 
 const PLAYER_BIND_X = (name) => S.bind[S.bone(name) * 3]; // a bone's x at the bind pose
 import { MESH_STRIDE } from '../client/gl/meshkit.js';
@@ -28,8 +29,13 @@ Deno.test('player models: closed, under budget, team looks differ', () => {
     const m = buildPlayer(team, helmet);
     assert.ok(m.tris <= 6900, `${team} ${m.tris} triangles`);
     assert.ok(m.tris > 300);
+    // The middle version (what a fight at 260-520 units draws): about what the bodies were
+    // before they had fingers (5,908 for the T).
+    const mid = buildPlayer(team, helmet, LOD_MID);
+    assert.ok(mid.tris <= 6200 && mid.tris < m.tris, `${team} middle ${mid.tris} triangles`);
+    assert.equal(mid.bones, m.bones);
     // The coarse (far) version: a third of the triangles, the same bones, the same height.
-    const c = buildPlayer(team, helmet, true);
+    const c = buildPlayer(team, helmet, LOD_FAR);
     assert.ok(c.tris <= 1700 && c.tris < m.tris / 2.5, `${team} coarse ${c.tris} triangles`);
     assert.equal(c.bones, m.bones);
     const top = (mesh) => Math.max(...Array.from({ length: mesh.count }, (_, v) => mesh.positions[v * 3 + 2]));
@@ -46,8 +52,8 @@ Deno.test('player models: every head (near and far) fits the head hit box; helme
   const B0 = BOX_DATA.subarray(0, BOX_STRIDE); // the head's: group, center x y z, half x y z
   assert.equal(B0[0], HITGROUP_HEAD);
   for (const [team, helmet] of [['T', false], ['CT', false], ['CT', true], ['H', false]]) {
-    for (const coarse of [false, true]) {
-      const m = buildPlayer(team, helmet, coarse), u8 = new Uint8Array(m.data);
+    for (const level of [LOD_NEAR, LOD_MID, LOD_FAR]) {
+      const coarse = level === LOD_FAR, m = buildPlayer(team, helmet, level), u8 = new Uint8Array(m.data);
       let n = 0;
       for (let v = 0; v < m.count; v++) {
         if (S.names[u8[v * MESH_STRIDE + 15]] !== 'head_0') continue;
@@ -576,4 +582,18 @@ Deno.test('player animation: the legs pass each other in every direction, walkin
       }
     }
   }
+});
+
+Deno.test('player meshes: the level follows the distance, each switch with a band', () => {
+  const near = {}, mid = {}, far = {};
+  const pm = { eye: [0, 0, 36], farLod: 520, nearLod: 260, level: new Uint8Array(1), farOf: new Map([[near, far]]), midOf: new Map([[near, mid]]) };
+  const at = (d) => PlayerModels.prototype.lod.call(pm, 0, near, { 12: d, 13: 0, 14: 0 });
+  assert.ok(at(100) === near && at(250) === near && at(270) === mid, 'the middle mesh past 260');
+  assert.ok(at(230) === mid && at(200) === near, 'back to the near one only under 210');
+  assert.ok(at(530) === far && at(450) === far && at(410) === mid, 'the far mesh past 520, back under 420');
+  assert.ok(at(800) === far && at(100) === near, 'a jump across both');
+  pm.nearLod = 0;
+  assert.ok(at(10) === mid, 'r_lod_near 0: never the near mesh');
+  pm.farLod = 0;
+  assert.ok(at(10) === far, 'r_lod_dist 0: always the far mesh');
 });

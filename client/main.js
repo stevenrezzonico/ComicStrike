@@ -2330,6 +2330,7 @@ function applyVideoSettings() {
   style.calm = calmRadius(canvas.height) * cv.r_crosshair_clearzone.number;
   renderer.novis = cv.r_novis.bool;
   models.farLod = cv.r_lod_dist.number;
+  models.nearLod = cv.r_lod_near.number;
   models.sunOn = cv.r_playershadows.bool;
   return aspect;
 }

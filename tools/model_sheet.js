@@ -8,7 +8,7 @@
 // that many pixels tall (the 60 and 150 magnified 4 and 2.4 times, each game pixel a block). With --bench it also plays the fixed 5v5 view (CLAUDE.md, GPU time: a
 // competitive practice on de_dust2 frozen at the CT spawn, teammates in view) with every frame
 // drawn 20 times (r_drawrepeat) at 1280 x 720 and render scale 1, the nine bots in a row ahead,
-// runs `benchmark 10 passes` with the near meshes and again with the far ones, prints the
+// runs `benchmark 10 passes` with the middle meshes (what the game draws there), the near and the far ones, prints the
 // lines and saves the view it measured (<label>-bench.jpg): the models
 // pass against the world pass, which no model change touches, is the number to compare
 // (absolute times drift ~3x between runs on a laptop). Needs maps/de_dust2.bsp for --bench.
@@ -81,7 +81,7 @@ try {
     await exec('rcon mp_freezetime 60; rcon sv_cheats 1; rcon mp_restartgame 1');
     await sleep(2500);
     // Every bot in a row ~300 units ahead (where a view 12 degrees down meets the floor), facing
-    // us: nine figures in view, drawn as their near meshes (FAR_LOD 520).
+    // us: nine figures in view, drawn as their middle meshes (NEAR_LOD 260, FAR_LOD 520).
     await exec('setpos 448 2464 -128; setang 12 255');
     await sleep(500);
     await exec('rcon bot_place all');
@@ -93,9 +93,10 @@ try {
     const shot = await page('Page.captureScreenshot', { format: 'jpeg', quality: 80 });
     await Deno.writeFile(`docs/models/${label}-bench.jpg`, Uint8Array.from(atob(shot.data), (c) => c.charCodeAt(0)));
     console.log(`saved docs/models/${label}-bench.jpg (the view measured)`);
-    // Twice: the near meshes, then every figure as its far mesh (r_lod_dist 0).
-    for (const [what, lod] of [['near meshes', 520], ['far meshes', 0]]) {
-      await exec(`r_lod_dist ${lod}`);
+    // Three times: as the game draws them there (the middle meshes), every figure as its near
+    // mesh (r_lod_near past them: what a close fight costs), and as its far one (r_lod_dist 0).
+    for (const [what, near, far] of [['middle meshes', 260, 520], ['near meshes', 100000, 520], ['far meshes', 260, 0]]) {
+      await exec(`r_lod_near ${near}; r_lod_dist ${far}`);
       await sleep(1500);
       await run('globalThis.__out = []');
       await exec('benchmark 10 passes');

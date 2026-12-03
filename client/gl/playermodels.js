@@ -7,7 +7,7 @@ import { SkinnedRenderer, SkinnedMesh, SkinnedShadows, IDENTITY_SKIN, modelLight
 import { LED_AT } from '../models/guns.js';
 import { WEAPON_ID } from '../../shared/weapons.js';
 import { G_FLAGS } from './shaders.js';
-import { buildPlayer, HOLD_TIED } from '../models/players.js';
+import { buildPlayer, HOLD_TIED, LOD_MID, LOD_FAR } from '../models/players.js';
 import { MAX_HOSTAGES, HS_IDLE, HS_CARRIED, HS_DEAD } from '../../shared/hostages.js';
 import { PlayerAnimator, holdOf, gunInHand, primeAnimator } from '../anim/playeranim.js';
 import { PLAYER_SKELETON as S, MAX_BONES } from '../anim/skeleton.js';
@@ -41,9 +41,10 @@ const GLINT_UP = 1.5, GLINT_OUT = 2, GLINT_NEAR = 200, GLINT_MAX = 4;
 // growing fainter and wider with the height above the floor (a jump), gone at SHADOW_FADE.
 const SHADOW_R = 20, SHADOW_DARK = 0.75, SHADOW_FADE = 180;
 // Past FAR_LOD units from the eye (r_lod_dist) a character draws as its coarse mesh (a
-// third of the triangles), back to the full one nearer than FAR_LOD - LOD_BAND (so it
-// never flickers).
-const FAR_LOD = 520, LOD_BAND = 100;
+// quarter of the triangles), back to a finer one nearer than FAR_LOD - LOD_BAND (so it
+// never flickers); nearer than NEAR_LOD (r_lod_near; NEAR_BAND less to come back) as its
+// near mesh, with what only shows up close (fingers), else as its middle one.
+const FAR_LOD = 520, LOD_BAND = 100, NEAR_LOD = 260, NEAR_BAND = 50;
 // Sun shadows (r_playershadows): a character in the sun (the first face from its chest toward
 // the sun is sky, looked up every SUN_EVERY frames) takes its floor's printed light down to
 // SUN_SHARE of it under its shadow, about what the baked shade of a wall prints (de_dust2:
@@ -67,12 +68,18 @@ export class PlayerModels {
     this.bodyCT = new SkinnedMesh(gl, buildPlayer('CT'));
     this.bodyCTHelmet = new SkinnedMesh(gl, buildPlayer('CT', true));
     this.farOf = new Map([
-      [this.bodyT, new SkinnedMesh(gl, buildPlayer('T', false, true))],
-      [this.bodyCT, new SkinnedMesh(gl, buildPlayer('CT', false, true))],
-      [this.bodyCTHelmet, new SkinnedMesh(gl, buildPlayer('CT', true, true))],
+      [this.bodyT, new SkinnedMesh(gl, buildPlayer('T', false, LOD_FAR))],
+      [this.bodyCT, new SkinnedMesh(gl, buildPlayer('CT', false, LOD_FAR))],
+      [this.bodyCTHelmet, new SkinnedMesh(gl, buildPlayer('CT', true, LOD_FAR))],
     ]);
-    this.far = new Uint8Array(MAX_PLAYERS + MAX_HOSTAGES); // drawn coarse (with hysteresis)
+    this.midOf = new Map([
+      [this.bodyT, new SkinnedMesh(gl, buildPlayer('T', false, LOD_MID))],
+      [this.bodyCT, new SkinnedMesh(gl, buildPlayer('CT', false, LOD_MID))],
+      [this.bodyCTHelmet, new SkinnedMesh(gl, buildPlayer('CT', true, LOD_MID))],
+    ]);
+    this.level = new Uint8Array(MAX_PLAYERS + MAX_HOSTAGES); // each character's mesh level (LOD_*, with hysteresis)
     this.farLod = FAR_LOD; // r_lod_dist (0: always coarse)
+    this.nearLod = NEAR_LOD; // r_lod_near (0: never the near mesh)
     this.eye = new Float32Array(3);
     this.sph = new Float64Array(4); // inSight(): the sphere asked about (x, y, z, r)
     this.at = new Float64Array(3); // a player's chest, for liquidAt
@@ -144,7 +151,8 @@ export class PlayerModels {
     for (let id = 0; id < MAX_PLAYERS; id++) this.owedDt[id] = (id & 3) * POSE_DT / 4;
     // Hostages.
     this.bodyH = new SkinnedMesh(gl, buildPlayer('H'));
-    this.farOf.set(this.bodyH, new SkinnedMesh(gl, buildPlayer('H', false, true)));
+    this.farOf.set(this.bodyH, new SkinnedMesh(gl, buildPlayer('H', false, LOD_FAR)));
+    this.midOf.set(this.bodyH, new SkinnedMesh(gl, buildPlayer('H', false, LOD_MID)));
     this.hostageAnim = Array.from({ length: MAX_HOSTAGES }, () => new PlayerAnimator());
     this.hostageModel = Array.from({ length: MAX_HOSTAGES }, () => new Float32Array(16));
     this.hostageLight = Array.from({ length: MAX_HOSTAGES }, () => new Float32Array([1, 1, 1]));
@@ -475,14 +483,25 @@ export class PlayerModels {
     return g;
   }
 
-  // The mesh for character `slot` (players, then hostages) with its feet at m: `mesh`, or
-  // its coarse version when far from the eye, with a band of hysteresis.
+  // The mesh for character `slot` (players, then hostages) with its feet at m: `mesh` (the
+  // near one), its middle or its coarse version by the distance from the eye, each switch
+  // with a band of hysteresis.
   lod(slot, mesh, m) {
     const dx = m[12] - this.eye[0], dy = m[13] - this.eye[1], dz = m[14] + BODY_MID - this.eye[2];
-    const d2 = dx * dx + dy * dy + dz * dz;
-    const far = this.far[slot], near = Math.max(0, this.farLod - LOD_BAND);
-    if (far ? d2 < near * near : d2 > this.farLod * this.farLod) this.far[slot] = far ^ 1;
-    return this.far[slot] ? this.farOf.get(mesh) : mesh;
+    const d2 = dx * dx + dy * dy + dz * dz, far = this.farLod, near = this.nearLod;
+    let l = this.level[slot];
+    if (l === LOD_FAR) {
+      const back = Math.max(0, far - LOD_BAND);
+      if (d2 < back * back) l = LOD_MID;
+    } else if (d2 > far * far) l = LOD_FAR;
+    if (l !== LOD_FAR) {
+      const back = Math.max(0, near - NEAR_BAND);
+      if (d2 < back * back) l = 0;
+      else if (d2 > near * near) l = LOD_MID;
+    }
+    this.level[slot] = l;
+    if (l === LOD_FAR) return this.farOf.get(mesh);
+    return l === LOD_MID ? this.midOf.get(mesh) : mesh;
   }
 
   // The contact shadows' and the skinned program's draws once, clipped away (map load: see

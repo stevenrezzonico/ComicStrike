@@ -8,7 +8,7 @@
 import { Renderer } from './gl/renderer.js';
 import { SkinnedRenderer, SkinnedMesh, IDENTITY_SKIN } from './gl/skinned.js';
 import { MeshBuilder } from './gl/meshkit.js';
-import { buildPlayer, HOLD_TIED } from './models/players.js';
+import { buildPlayer, HOLD_TIED, LOD_NEAR, LOD_MID, LOD_FAR } from './models/players.js';
 import { buildGun, GUN_MAG, GUN_BOLT } from './models/guns.js';
 import { PlayerAnimator, holdOf, gunInHand } from './anim/playeranim.js';
 import { WEAPONS, WEAPON_ID } from '../shared/weapons.js';
@@ -107,11 +107,14 @@ const overlay = {
 // judging the models before and after a change (tools/model_sheet.js saves the pictures).
 const SHEET = [60, 150, 400].includes(+params.get('sheet')) ? +params.get('sheet') : 0;
 const SHEET_VIEWS = [['front', 180, 0, false], ['3/4', 135, 0, false], ['side', 90, 0, false],
-  ['back', 0, 0, false], ['crouch', 135, 1, false], ['other mesh', 135, 0, true]];
+  ['back', 0, 0, false], ['crouch', 135, 1, false], ['other', 135, 0, true]];
 const SHEET_TEAMS = [['T', false, 'ak47'], ['CT', true, 'm4a1']];
 const TAN_FOV = 0.75; // the game's: fov 90 at 4:3, kept vertical
 const SHEET_DIST = SHEET ? 1080 / (2 * TAN_FOV) * 72 / SHEET : 0; // (72 units SHEET pixels tall)
-const SHEET_FAR = SHEET_DIST > 520; // (client/gl/playermodels.js FAR_LOD)
+// The mesh the game draws at that distance (client/gl/playermodels.js FAR_LOD, NEAR_LOD), and
+// for the last column the next one nearer (the middle one beside the near).
+const SHEET_LOD = SHEET_DIST > 520 ? LOD_FAR : SHEET_DIST > 260 ? LOD_MID : LOD_NEAR, SHEET_OTHER = SHEET_LOD === LOD_NEAR ? LOD_MID : SHEET_LOD - 1;
+const LOD_NAMES = ['near', 'middle', 'far'];
 const sheet = SHEET ? sheetCells() : null;
 
 function sheetCells() {
@@ -130,14 +133,14 @@ function sheetCells() {
   const cells = [];
   for (const [team, helmet, gunName] of SHEET_TEAMS) {
     const id = WEAPON_ID[gunName], g = gun(gunName);
-    const fine = new SkinnedMesh(gl, buildPlayer(team, helmet)), coarse = new SkinnedMesh(gl, buildPlayer(team, helmet, true));
+    const mine = new SkinnedMesh(gl, buildPlayer(team, helmet, SHEET_LOD)), others = new SkinnedMesh(gl, buildPlayer(team, helmet, SHEET_OTHER));
     const stand = settle(id, g.pts, 0), duck = settle(id, g.pts, 1);
     for (const [label, yaw, crouch, other] of SHEET_VIEWS) {
       const tag = document.createElement('div');
       tag.className = 'tag';
-      tag.textContent = `${team} ${other ? (SHEET_FAR ? 'near mesh' : 'far mesh') : label}`;
+      tag.textContent = `${team} ${other ? `${LOD_NAMES[SHEET_OTHER]} mesh` : label}`;
       document.body.append(tag);
-      cells.push({ mesh: SHEET_FAR !== other ? coarse : fine, anim: crouch ? duck : stand, g, yaw, crouch, tag, vp: new Float32Array(16),
+      cells.push({ mesh: other ? others : mine, anim: crouch ? duck : stand, g, yaw, crouch, tag, vp: new Float32Array(16),
         gunM: new Float32Array(16) });
     }
   }

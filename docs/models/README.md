@@ -4,8 +4,10 @@ The T and CT models (`client/models/players.js`) are judged three ways before an
 
 - **The sheet.** `client/players.html?sheet=60|150|400` shows both teams as a game prints them on a
   1080-line screen when they stand that many pixels tall. Each is seen from the front, three-quarter,
-  side and back, plus crouched, and once more with the other mesh (the game draws the far mesh past
-  520 units, so the 60 px sheet uses it and shows the near one extra). The figures are drawn as the game
+  side and back, plus crouched, and once more with another mesh. Each sheet draws the mesh the game
+  draws at its distance: the far one past 520 units (the 60 px sheet), the middle one past 260 (150 px),
+  else the near one (400 px). The last column shows the next finer mesh (on the 400 px sheet the
+  middle one). The figures are drawn as the game
   draws characters (the print's character flag). The camera stands at a standing eye's height and
   at the distance the game's fov needs for that size: 864 units for 60 px, 346 for 150, 130 for 400.
   So the print's distance rules act as in a game.
@@ -16,7 +18,9 @@ The T and CT models (`client/models/players.js`) are judged three ways before an
 - **The GPU cost.** The same tool with `--bench` plays the fixed 5v5 view: a competitive practice on
   de_dust2, frozen at the CT spawn, at 1280 x 720 and render scale 1. The nine bots stand in a row about
   300 units ahead (`bot_place all`), and every frame is drawn 20 times.
-  - It runs `benchmark 10 passes` with the near meshes, then again with `r_lod_dist 0` (all far meshes).
+  - It runs `benchmark 10 passes` three times: with the middle meshes (what the game draws at that
+    distance), with every figure as its near mesh (`r_lod_near 100000`) and as its far one
+    (`r_lod_dist 0`).
   - It saves the measured view as `<label>-bench.jpg`.
   - Compare the models pass as a share of the world pass (no model change touches the world pass):
     absolute times drift up to 3x between runs on the laptop.
@@ -218,3 +222,26 @@ numbers): the owner's decision.
 
 Left: the elbow sits high (the upper arm 0.93 of a man's, the forearm 1.14), and the shoulder's top
 is still 0.8 short of a man's under the chin (joints at z 54.2 would give it; not tried).
+
+## Phase 2a: a middle mesh (2026-12-03)
+
+The game drew two meshes a figure: the near one up to 520 units, the far one past it. The fingers of
+Phase 1 are worth their triangles only up close, and the kit of Phase 2 adds more such parts. So there
+are three levels now (`LOD_NEAR`, `LOD_MID`, `LOD_FAR` in `client/models/players.js`):
+
+- **Near**, up to `r_lod_near` 260 units (back to it under 210): everything.
+- **Middle**, 260 to 520 units: the near mesh without what only a close look shows. Today that is the
+  fingers (a fist and a thumb, as before Phase 1's hands).
+- **Far**, past `r_lod_dist` 520 (back under 420): as before.
+
+At 260 units a figure is about 200 px tall on a 1080-line screen. The near and the far meshes are the
+same bytes as before this step (a hash of every figure's vertex data, compared).
+
+Triangles, near / middle / far: T 6,740 / 6,148 / 1,482, CT with helmet 6,662 / 6,070 / 1,512, CT
+6,402 / 5,810 / 1,392, hostage 5,574 / 4,982 / 1,340. The middle mesh's budget in the tests is 6,200.
+
+Bench (the nine bots 300 units off, so the game draws their middle meshes), models / world: middle
+0.65, near 0.70, far 0.28. The middle meshes cost what the meshes before Phase 1 did (0.66).
+
+A new part goes on the middle mesh too when it changes the silhouette or adds a color (the ink
+outlines every color, so a color only the near mesh has would pop at 260 units).

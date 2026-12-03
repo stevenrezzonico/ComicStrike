@@ -170,11 +170,17 @@ const HAND_CURL = { cx: 1.8, cy: 1.25, r: 0.6, rx: 0.85 };
 const HAND_JOINTS = fingerJoints(HAND_CURL);
 const HAND_THUMB = [[0.9, 0.1, 1.2], [2.2, 0.05, 1.6], [3.4, 0.15, 1.55]]; // forward along the palm's top, clear of a receiver
 
-// team: 'T', 'CT' or 'H' (hostage); helmet: CTs show a helmet only when they own one.
-// coarse: the far version (client/gl/playermodels.js past FAR_LOD): the same tubes and
-// bones with fewer segments and without the small parts (eyes, pouches,
-// buckle, fingers), under 1,700 triangles; from a distance it prints the same silhouette.
-export function buildPlayer(team, helmet = false, coarse = false) {
+// A body's three meshes, by how far the figure is from the eye (client/gl/playermodels.js: the
+// models pass costs by the triangle): LOD_NEAR with everything; LOD_MID without what is under
+// a pixel past ~250 units (the fingers: a fist); LOD_FAR, the same tubes and bones with fewer
+// segments and without the small parts (eyes, pouches, buckle), under 1,700 triangles: from a
+// distance it prints the same silhouette.
+export const LOD_NEAR = 0, LOD_MID = 1, LOD_FAR = 2;
+
+// team: 'T', 'CT' or 'H' (hostage); helmet: CTs show a helmet only when they own one;
+// level: LOD_NEAR, LOD_MID or LOD_FAR.
+export function buildPlayer(team, helmet = false, level = LOD_NEAR) {
+  const coarse = level === LOD_FAR, close = level === LOD_NEAR;
   const L = LOOKS[team] || T_LOOK;
   const b = new MeshBuilder().bevel(0.3);
   const fine = !coarse;
@@ -282,11 +288,13 @@ export function buildPlayer(team, helmet = false, coarse = false) {
     // four fingers of three joints curled from the knuckles round the grip's front to its far
     // side, the thumb forward along the palm's top. Built in the hand's frame (handshape.js: x
     // along the hand, y toward what it holds, z up), which for this left hand is the mesh's
-    // y, x and z. The far version keeps a fist.
+    // y, x and z. The middle and far versions keep a fist, the middle one with a thumb along it.
     const gun = hands++ === 1; // (the mirrored pass: the right hand, the gun's)
     m.bone(B('hand_L'));
-    if (coarse) m.rbox(3.1, 3.5, 3.1, 1.05, 0, hy + 1.6, sz, 1);
-    else {
+    if (!close) {
+      m.rbox(3.1, 3.5, 3.1, 1.05, 0, hy + 1.6, sz, 1);
+      if (fine) m.push().translate(1.4, hy + 0.6, sz + 0.9).rotate(90, 70).capsule(0.6, 2.4, 8, 2).pop();
+    } else {
       const k = HAND_SIZE, tilt = gun ? HAND_TILT * Math.PI / 180 : 0, depth = gun ? HAND_DEPTH : 0.5;
       m.push().translate(0, hy, sz).rotate(0, 90).scale(1, -1, 1) // (the curl's middle onto the grip's axis, `depth` down it)
         .translate(PALM - depth * Math.tan(tilt) - k * HAND_CURL.cx * Math.cos(tilt), -k * HAND_CURL.cy,
