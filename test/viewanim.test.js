@@ -43,7 +43,14 @@ Deno.test('first-person arms: sleeves and hands, low-poly, both teams', () => {
   for (const team of ['T', 'CT']) {
     const m = buildArms(team);
     assert.ok(m.tris > 50 && m.tris <= 1200, `${team}: ${m.tris} sleeve triangles`);
-    assert.deepEqual(bonesOf(m), ['arm_lower_L', 'arm_lower_R', 'arm_upper_L', 'arm_upper_R']);
+    // (the glove's cuff is blended across the wrist onto the hand's bone, the sleeve across the elbow)
+    assert.deepEqual(bonesOf(m), ['arm_lower_L', 'arm_lower_R', 'arm_upper_L', 'arm_upper_R', 'hand_L', 'hand_R']);
+    const u8 = new Uint8Array(m.data), blends = new Set();
+    for (let v = 0; v < m.count; v++) {
+      const w = u8[v * MESH_STRIDE + 21];
+      if (w > 12 && w < 243) blends.add([A.names[u8[v * MESH_STRIDE + 15]], A.names[u8[v * MESH_STRIDE + 20]]].sort().join(' + '));
+    }
+    assert.deepEqual([...blends].sort(), ['arm_lower_L + arm_upper_L', 'arm_lower_L + hand_L', 'arm_lower_R + arm_upper_R', 'arm_lower_R + hand_R']);
     const right = buildHand(team, GRIP_CURL), left = buildHand(team, GRIP_CURL, true);
     assert.ok(right.tris <= 1100, `${team}: ${right.tris} hand triangles`);
     assert.deepEqual(bonesOf(right), ['hand_R']);

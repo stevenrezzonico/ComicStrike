@@ -634,3 +634,46 @@ crouched. The planting knees now reach about 12 from the middle, past the legs' 
 
 Not looked at: the defuse in a picture (measured only), the knife hold walking and running (the
 arms swing), a carried hostage, a hostage walking, anything in a game.
+
+## Phase 6: the first-person arms
+
+What was there (2026-12-04): each sleeve a capsule on the upper arm and a lathe on the forearm,
+nothing blended at the elbow; the glove's cuff all the forearm's, while the palm is the hand's.
+The rest pose bends the wrist some 70 degrees, so with the knife the cuff stood off the hand as
+a black block (found by hiding one view draw at a time: it was in the sleeves' mesh), and the
+hand had no wrist. The palm was a rounded box.
+
+Now (`client/models/arms.js`):
+
+- **Sleeve.** One tube from the shoulder to the wrist, blended across the elbow, 16 sides: a
+  forearm deeper than wide below the elbow, tapering to the cuff. Two zones a 255th of a color
+  apart, the upper and lower halves, so the ink draws the seams along the arm (as on the
+  player models; the split is at the tube's mid-height corners, so every quad is all one zone:
+  split a little lower, each quad's two triangles took different zones, a sawtooth).
+- **Cuff.** The T's jacket cuff with a tab and a button, the CT's darker knit cuff.
+- **Wrist.** The glove's cuff runs from inside the sleeve's end onto the heel of the hand and
+  is blended across the wrist: it bends with the hand. A strap across it.
+- **Hand.** The back of the hand widens from the wrist to the knuckles (the players' hand),
+  within the rounded box it was. Fingers, thumbs and the per-gun fit (`handshape.js`) are
+  untouched, and so are the players' meshes.
+- **CT.** The knuckle pad and the wrist strap in grey (black on a black gun, the hand had no
+  shape).
+
+Tried and dropped: a ball of the thumb on the palm's side (it went into grenades, the C4 and
+the bullpups' stocks: the right hand's count below rose from 3,526 to 3,930); an elbow pad on
+the CT (216 triangles, in no view that was looked at).
+
+Numbers: sleeves 840 -> 1,160 (T) and 896 (CT) triangles of the tests' 1,200, a hand 1,016 ->
+824 of 1,100; a hand builds in 10 ms cold in Deno, as before. Corners inside the gun at rest (a
+third of all corners, summed over every weapon and both teams; fingers lie on the guns, so it
+is never 0): the left hand 3,608 -> 2,828, the right 3,526 -> 3,494, the sleeves 140 -> 274.
+The sleeves' are not like for like: the wrist's end of the glove's cuff was the palm's box
+before (the left hand's count), and the wrist has more corners now; what is new there is the
+cuff bending with the hand: 12 corners into the C4's sides, 13 and 20 more into the AUG's and the P90's stocks.
+
+Checked through a headless Edge, both teams: in a demo practice the rifle at rest and in both
+inspect looks, pistol and its inspect, knife and its inspect, a grenade, the Dual Berettas, the
+rifle in the left hand (`cl_righthand 0`); in the sandbox a rifle's reload (the off hand is out
+of view at its middle), a shotgun and the C4 in hand. Not looked at: a shotgun loading shell by
+shell, the flashbang's open shield hand, the C4's plant, the view through a spectated player's
+eyes, a phone's narrow view.

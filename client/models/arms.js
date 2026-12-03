@@ -1,9 +1,10 @@
 // First-person arms on the view arm rig (client/anim/skeleton.js ARMS_SKELETON), built
 // in its bind pose: arms pointing forward, palms facing in. Sleeves and gloves in the
 // team's colors (client/models/players.js): the T's jacket sleeves and fingerless
-// gloves, the CT's navy sleeves and black gloves. Sleeves taper to the wrist with a
-// rolled end and a few fold marks (buildArms). Hands are their own meshes (buildHand),
-// shaped around what they hold: a rounded palm, four jointed fingers curled from the
+// gloves, the CT's navy sleeves and black gloves. Sleeves taper to a cuff at the wrist,
+// with seams and a few fold marks, and carry the glove's cuff, which bends with the wrist
+// (buildArms). Hands are their own meshes (buildHand), shaped around what they hold: the
+// back of the hand widening to the knuckles, four jointed fingers curled from the
 // knuckles around the front of the held object to its far side, the thumb along it; the
 // curl is fitted to the object (a pistol grip, a handguard, the other hand), so fingers
 // never pass through it. A held object's center sits HAND_GRIP ahead of the wrist and
@@ -21,30 +22,61 @@ const bind = (name) => {
   return [A.bind[i * 3], A.bind[i * 3 + 1], A.bind[i * 3 + 2]];
 };
 
-// Sleeves of both arms. team: 'T' or 'CT'.
+// The grey trim of the CT's black gloves (the knuckle pad, the wrist strap): black on a black gun, the hand had no shape.
+const TRIM = [0.3, 0.32, 0.36];
+
+// Skinning along the arm: stops [[x, bone], ...] in increasing order; a corner blends
+// linearly between the two stops around it (a mirrored half remaps both bones).
+function along(stops) {
+  const bones = stops.map(([, n]) => A.bone(n));
+  return (q) => {
+    if (q[0] <= stops[0][0]) return [bones[0], bones[0], 0];
+    for (let i = 0; i + 1 < stops.length; i++) {
+      if (q[0] <= stops[i + 1][0]) return [bones[i], bones[i + 1], (q[0] - stops[i][0]) / (stops[i + 1][0] - stops[i][0])];
+    }
+    return [bones.at(-1), bones.at(-1), 0];
+  };
+}
+
+// Sleeves of both arms and the wrists in their glove cuffs. team: 'T' or 'CT'. Each sleeve is
+// one tube from the shoulder to the wrist, blended across the elbow: a forearm deeper than
+// wide below it, tapering to a cuff. The glove's cuff runs from inside the sleeve's end onto
+// the heel of the hand and is blended across the wrist, so it bends with the hand (the rest
+// pose's wrist is bent some 70 degrees: a cuff all the forearm's stood off the hand as a block).
+// The sleeve is two zones a 255th of a color apart, its upper and lower halves: their borders are the
+// seams along the arm (the ink draws a line where two ink ids meet, client/models/players.js).
 export function buildArms(team) {
-  const L = LOOKS[team];
+  const L = LOOKS[team], ct = team === 'CT';
   const b = new MeshBuilder().bevel(0.3);
   b.mirror((m) => {
     // The right arm (y < 0); the mirror makes the left.
     const [sx, sy, sz] = bind('arm_upper_R'), [ex] = bind('arm_lower_R'), [hx] = bind('hand_R');
-    m.color(L.jacket).bone(A.bone('arm_upper_R')).push().translate(sx - 2, sy, sz).rotate(90)
-      .capsule(2.6, ex - sx + 3, 12, 2).pop();
-    // Forearm: a sleeve bulging below the elbow, tapering to a rolled end at the wrist.
-    const fl = hx - ex - 1.4;
-    m.bone(A.bone('arm_lower_R')).push().translate(ex - 0.5, sy, sz).rotate(90)
-      .lathe([[2.35, 0], [2.5, fl * 0.3], [2.15, fl * 0.75], [1.95, fl]], 12).pop();
-    m.color(shade(L.jacket, 1.18)).push().translate(ex - 0.5 + fl - 1.1, sy, sz).rotate(90)
-      .lathe([[1.98, 0], [2.2, 0.3], [2.2, 0.9], [1.95, 1.2]], 12).pop();
+    const at = (x, a, bb, n = 2) => ({ at: [x, sy, sz], a, b: bb, n });
+    const back = shade(L.jacket, 1 + 1 / 255 / Math.max(...L.jacket));
+    m.skin(along([[ex - 2.2, 'arm_upper_R'], [ex + 2.2, 'arm_lower_R']])).color(L.jacket)
+      .paint((q) => (q[2] < sz - 1e-3 ? back : null)) // (the tube has corners at mid-height: every quad is all one zone)
+      .sweep([at(sx - 2, 2.5, 2.6), at(sx + 6, 2.55, 2.7), at(ex - 1, 2.3, 2.45), at(ex + 3.2, 2.4, 2.65), at(ex + 8, 2.1, 2.25),
+        at(hx - 2.5, 1.9, 1.98)], 16, [0, 0, 1], 'flat').paint();
+    // The cuff: the T's jacket cuff with its tab and button, the CT's knit cuff.
+    m.skin(null).bone(A.bone('arm_lower_R')).color(shade(L.jacket, ct ? 0.8 : 1.18))
+      .sweep([at(hx - 3.7, 2.02, 2.1), at(hx - 3.3, 2.12, 2.18), at(hx - 2.5, 2.12, 2.18), at(hx - 2.2, 1.96, 2.04)], 12, [0, 0, 1], 'flat');
+    if (!ct) {
+      m.color(shade(L.jacket, 0.82)).rbox(1.0, 0.3, 1.5, 0.12, hx - 3.0, sy - 2.16, sz + 0.3, 1);
+      m.color(L.belt).push().translate(hx - 3.0, sy - 2.3, sz + 0.55).rotate(0, 0, 90).lathe([[0, 0], [0.24, 0], [0.24, 0.1], [0, 0.14]], 6).pop();
+    }
     // Fold marks: thin lens shapes on the sleeve's top and outer side, below the elbow;
     // their outlines print as crease strokes.
     m.color(shade(L.jacket, 0.78));
-    for (const [at, roll, tilt, s] of [[2.2, 15, 25, 1.5], [4.2, 70, -20, 1.3], [6.4, -25, 30, 1.1]]) {
-      m.push().translate(ex + at, sy, sz).rotate(0, 0, roll).translate(0, 0, 2.3).rotate(0, tilt, 0)
+    for (const [x, roll, tilt, s] of [[2.6, 15, 25, 1.5], [4.6, 70, -20, 1.3], [6.8, -25, 30, 1.1]]) {
+      m.push().translate(ex + x, sy, sz).rotate(0, 0, roll).translate(0, 0, 2.42 - (x - 2.6) * 0.06).rotate(0, tilt, 0)
         .scale(s, 0.12, 0.12).sphere(1, 6, 3).pop();
     }
-    // Glove cuff over the wrist.
-    m.color(L.gloves).push().translate(hx - 2.1, sy, sz).rotate(90).lathe([[1.85, 0], [1.98, 0.4], [1.78, 2.6]], 12).pop();
+    // The glove's cuff over the wrist, onto the heel of the hand (the palm is 1.15 thick and 3 tall there).
+    m.skin(along([[hx - 1.2, 'arm_lower_R'], [hx + 0.5, 'hand_R']])).color(L.gloves)
+      .sweep([at(hx - 3.1, 1.74, 1.8), at(hx - 1.5, 1.6, 1.72), at(hx - 0.6, 0.92, 1.56, 2.4), at(hx + 0.4, 0.55, 1.36, 3)], 8, [0, 0, 1], 'flat');
+    // (the glove's wrist strap, pulled across the back of the wrist)
+    m.skin(null).bone(A.bone('arm_lower_R')).color(ct ? TRIM : shade(L.gloves, 1.45))
+      .sweep([at(hx - 2.75, 1.78, 1.84), at(hx - 2.0, 1.72, 1.8)], 10, [0, 0, 1], 'flat');
   }, 1, A.mirror);
   return b.build();
 }
@@ -62,10 +94,12 @@ export function buildHand(team, curl = GRIP_CURL, left = false) {
   }
   const [hx, sy, sz] = bind('hand_R');
   b.color(L.gloves).bone(A.bone('hand_R')).push().translate(hx, sy, sz);
-  // Palm toward +y.
-  b.rbox(3.6, 1.15, 3.0, 0.5, 1.75, -0.05, -0.05);
+  // Palm toward +y: the back of the hand widening from the wrist to the knuckles, within the
+  // rounded box it was (a ball of the thumb on the palm's side went into grenades and bullpups).
+  b.sweep([{ at: [0.15, -0.05, -0.05], a: 1.3, b: 0.56, n: 3 }, { at: [1.7, -0.05, -0.05], a: 1.46, b: 0.58, n: 3 },
+    { at: [3.05, -0.05, -0.05], a: 1.5, b: 0.52, n: 3 }], 8, [0, 1, 0]);
   if (team === 'T') b.color(shade(L.gloves, 1.45)).rbox(0.7, 1.25, 3.1, 0.25, 0.7, -0.05, -0.05, 1); // strap
-  else b.color(shade(L.gloves, 1.6)).rbox(1.6, 0.4, 2.2, 0.18, 2.3, -0.62, -0.05, 1); // knuckle pad
+  else b.color(TRIM).rbox(1.6, 0.4, 2.2, 0.18, 2.3, -0.62, -0.05, 1); // knuckle pad
   const j = fingerJoints(curl);
   j.fingers.forEach((p, i) => {
     const r = j.radius[i];
