@@ -243,5 +243,74 @@ Triangles, near / middle / far: T 6,740 / 6,148 / 1,482, CT with helmet 6,662 / 
 Bench (the nine bots 300 units off, so the game draws their middle meshes), models / world: middle
 0.65, near 0.70, far 0.28. The middle meshes cost what the meshes before Phase 1 did (0.66).
 
-A new part goes on the middle mesh too when it changes the silhouette or adds a color (the ink
-outlines every color, so a color only the near mesh has would pop at 260 units).
+A new part goes on the middle mesh too when it shapes the outline or is large. Parts of a pixel or
+two at 260 units go on the near mesh alone (the ink outlines every color, so they appear as fine
+lines at the switch, as the fingers do).
+
+## Phase 2: the CT's kit (2026-12-03)
+
+Sheets: [60 px](after-60.jpg), [150 px](after-150.jpg), [400 px](after-400.jpg); bench view:
+[after-bench.jpg](after-bench.jpg).
+
+The CT wears a police tactical unit's kit: real-world gear, no unit's insignia, no other game's
+character. Built in `carrier()`, `headGear()` and a few marked lines of `buildPlayer`
+(`client/models/players.js`). The T and the hostage are the same bytes as before.
+
+- **Plate carrier.** Rigid plates front and back, slabs with cut upper corners, 0.5-1.4 proud of the
+  chest. A cummerbund round the ribs under them, straps over the shoulders from plate to plate.
+  In front three magazine pouches and an admin pouch; on the back a radio, high on the left.
+  - Everything is skinned up the spine like the torso under it, so the plates bend a little with it.
+    Plates on one bone would lift off a leaning chest (not tried; the bending is not seen as wrong
+    crouched or aiming 60 degrees up or down).
+- **Combat shirt.** The torso is a darker knit than the sleeves, with a low collar round the
+  balaclava's neck. Elbow pads on the sleeves.
+- **Belt and legs.** Two pistol magazine pouches left of the buckle, a dump pouch behind the right
+  hip, a drop-leg holster on the right thigh on a panel, with a strap round the thigh and one up to
+  the belt. The holster is empty (the figure may have its pistol in hand). Knee pads with a strap.
+- **Head.** Goggles: a black frame round the face with one blue lens, their strap back to the ears.
+  A headset: a cup over each ear, a boom microphone on the left. The CT's eye slit and eyes are
+  behind the frame and the lens and are no longer built (about 530 triangles saved).
+  - With a helmet (`ANIM_HELMET`): a high-cut shell, its rim over the ears and lower over the nape,
+    side rails that carry the cups' arms, a mount on the brow.
+  - Without: the watch cap as before, under the headset's band.
+- **Middle mesh.** Everything but the magazines' tops and the back plate's two webbing rows and drag
+  handle, which are a pixel or two at its distance.
+  - The antenna, the knee straps, the microphone, the rails and the mount were near-only at first.
+    The same game view at about 240 units, shot with the near and with the middle meshes
+    (`r_lod_near 100000` and `0`), showed the antenna appear as a line, so they went onto the middle
+    mesh too (about 200 triangles).
+- **Far mesh.** The plain vest as before, a black band with a lens for the goggles, the helmet's
+  new shell.
+
+Triangles, near / middle / far: CT with helmet 6,946 / 6,282 / 1,524 (6,662 / 6,070 / 1,512 before),
+CT 6,930 / 6,266 / 1,512 (6,402 / 5,810 / 1,392). A pouch is a two-section sweep, 28 triangles (a
+bevelled box is 108). The tests' budgets: near 7,100, middle 6,400, far 1,700.
+
+Bench, three runs (four of the nine bots are CTs), models / world: middle 0.63 each time, near
+0.68-0.70, far 0.27-0.28. No change against the step before (0.65, 0.70, 0.28) within the
+run-to-run spread.
+
+Proportions (`tools/model_measure.js`, CT): the chest is 12.4 deep with the plates (1.22 of a man's;
+a carrier adds that), 14.4 broad over the shirt beside them.
+
+### The hit boxes with the kit on
+
+Computed from the bind-pose mesh, not looked at with `cl_showhitboxes`. A test now keeps every
+vertex on the trunk and the legs within 0.3 of a hit box (T, CT, hostage).
+
+- **Chest.** The box is 14 deep (x -7 to 7). The carrier reaches 6.5 in front (the pouches) and
+  -6.55 behind (the radio): what is drawn there is hit. Beside the chest the gap of Phase 1b stays
+  (the box 22 wide, the body about 15).
+- **Head.** The cups reach y 4.87, 0.37 past the box's sides (the old helmet was 0.35 past them);
+  the helmet's top is 1.4 over the box, as before.
+- **Legs.** The holster was pulled in to fit the legs' box (9 to a side).
+
+Looked at in the viewer: the CT with a rifle from the front, three-quarter, side and back, chest
+and head close up (three-quarter and side), bare-headed (`?helmet=0`) from the front, three-quarter
+and back, crouched, the rifle aiming 60 degrees up and down from the side and down from the front
+and the top (the rifle lies in front of the pouches, not through them), the pistol level and up
+from the side and down from three-quarter, the C4 from three-quarter and the side, running with the
+knife, running from behind. In a game on de_dust2: bare-headed CTs 150 and 300 units off, helmeted
+ones (a casual practice) 240 units off with the near and with the middle meshes, no errors in the
+console. Not looked at: a death, a carried hostage on a CT, the first-person view (its sleeves take
+the same two colors as before).

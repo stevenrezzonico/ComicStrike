@@ -27,12 +27,12 @@ function run(a, n, pos, opts = {}) {
 Deno.test('player models: closed, under budget, team looks differ', () => {
   for (const [team, helmet] of [['T', false], ['CT', false], ['CT', true], ['H', false]]) {
     const m = buildPlayer(team, helmet);
-    assert.ok(m.tris <= 6900, `${team} ${m.tris} triangles`);
+    assert.ok(m.tris <= 7100, `${team} ${m.tris} triangles`);
     assert.ok(m.tris > 300);
     // The middle version (what a fight at 260-520 units draws): about what the bodies were
     // before they had fingers (5,908 for the T).
     const mid = buildPlayer(team, helmet, LOD_MID);
-    assert.ok(mid.tris <= 6200 && mid.tris < m.tris, `${team} middle ${mid.tris} triangles`);
+    assert.ok(mid.tris <= 6400 && mid.tris < m.tris, `${team} middle ${mid.tris} triangles`);
     assert.equal(mid.bones, m.bones);
     // The coarse (far) version: a third of the triangles, the same bones, the same height.
     const c = buildPlayer(team, helmet, LOD_FAR);
@@ -64,6 +64,46 @@ Deno.test('player models: every head (near and far) fits the head hit box; helme
         n++;
       }
       assert.ok(n > 100, `${team}: head vertices ${n}`);
+    }
+  }
+});
+
+// What is drawn can be hit: clothes and kit on the trunk and the legs lie in a hit box (the
+// arms have none; the feet reach past the legs' box in front; heads: the test above).
+Deno.test('player models: the trunk, the legs and the kit on them stay within 0.3 of a hit box; the CT wears his kit', () => {
+  for (const [team, helmet, level] of [['T', false, LOD_NEAR], ['CT', true, LOD_NEAR], ['CT', false, LOD_MID], ['H', false, LOD_NEAR]]) {
+    const m = buildPlayer(team, helmet, level), u8 = new Uint8Array(m.data);
+    for (let v = 0; v < m.count; v++) {
+      const name = S.names[u8[v * MESH_STRIDE + 15]];
+      if (/^(arm|hand|clavicle|ankle|head)_/.test(name)) continue;
+      const x = m.positions[v * 3], y = m.positions[v * 3 + 1], z = m.positions[v * 3 + 2];
+      let out = Infinity;
+      for (let b = 0; b < BOX_DATA.length; b += BOX_STRIDE) {
+        out = Math.min(out, Math.max(Math.abs(x - BOX_DATA[b + 1]) - BOX_DATA[b + 4], Math.abs(y - BOX_DATA[b + 2]) - BOX_DATA[b + 5],
+          Math.abs(z - BOX_DATA[b + 3]) - BOX_DATA[b + 6]));
+      }
+      assert.ok(out < 0.3, `${team}: a ${name} vertex at ${x.toFixed(1)}, ${y.toFixed(1)}, ${z.toFixed(1)} is ${out.toFixed(2)} outside the boxes`);
+    }
+  }
+  // The kit by what it adds to the outline (bind pose): plates proud of the chest front and back,
+  // a holster on the right thigh only, cups over the ears; the far mesh has none of them.
+  const reach = (m, keep) => {
+    const u8 = new Uint8Array(m.data), r = { front: 0, back: 0, right: 0, left: 0 };
+    for (let v = 0; v < m.count; v++) {
+      const x = m.positions[v * 3], y = m.positions[v * 3 + 1], z = m.positions[v * 3 + 2];
+      if (!keep(S.names[u8[v * MESH_STRIDE + 15]], z)) continue;
+      r.front = Math.max(r.front, x), r.back = Math.max(r.back, -x), r.left = Math.max(r.left, y), r.right = Math.max(r.right, -y);
+    }
+    return r;
+  };
+  const chest = (name, z) => /^spine/.test(name) && z > 44 && z < 54, thigh = (name, z) => /^leg_upper/.test(name) && z > 26 && z < 31;
+  const ears = (name, z) => name === 'head_0' && z > 62.5 && z < 65.3;
+  for (const helmet of [false, true]) {
+    for (const level of [LOD_NEAR, LOD_MID]) {
+      const ct = buildPlayer('CT', helmet, level), far = buildPlayer('CT', helmet, LOD_FAR);
+      assert.ok(reach(ct, chest).front > reach(far, chest).front + 0.4 && reach(ct, chest).back > reach(far, chest).back + 0.4, 'plates and pouches');
+      assert.ok(reach(ct, thigh).right > reach(ct, thigh).left + 0.8 && reach(far, thigh).right - reach(far, thigh).left < 0.1, 'the holster');
+      assert.ok(reach(ct, ears).left > reach(far, ears).left + 0.4 && reach(ct, ears).right > reach(far, ears).right + 0.4, 'the headset');
     }
   }
 });

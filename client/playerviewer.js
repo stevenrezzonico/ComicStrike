@@ -44,7 +44,7 @@ const sr = new SkinnedRenderer(gl);
 const light = new Float32Array([1.15, 1.15, 1.15]);
 
 const floor = new SkinnedMesh(gl, new MeshBuilder().color([0.78, 0.7, 0.55]).box(400, 120, 2, 0, 0, -1).build());
-const figures = [['T', false], ['CT', true], ['H', false]].map(([team, helmet], i) => ({
+const figures = [['T', false], ['CT', params.get('helmet') !== '0'], ['H', false]].map(([team, helmet], i) => ({
   mesh: new SkinnedMesh(gl, buildPlayer(team, helmet)), anim: new PlayerAnimator(), x: (i - 1) * SPACING,
   hostage: team === 'H', model: new Float32Array(16), gunM: new Float32Array(16), dist: 0,
 }));

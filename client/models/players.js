@@ -5,8 +5,10 @@
 // The heights follow the hit boxes (shared/hitgroups.js): head 59..69, chest 41..59, stomach
 // 31..42, legs 0..31. The body has a man's widths, so it is narrower than the chest's box (22
 // wide: the body 15, 21.6 across the shoulders, whose tops are at 57.4) and the neck narrower
-// than the head's (9 wide from 59 up: the neck 4.7). The gun in hand is drawn separately
-// (client/models/guns.js).
+// than the head's (9 wide from 59 up: the neck 4.7). Kit stays inside the boxes (a test keeps
+// trunk and leg parts within 0.3 of one): the CT's plates and pouches fill the chest box's
+// depth (14), his headset's cups reach 0.37 past the head box's sides, as helmets do over its
+// top. The gun in hand is drawn separately (client/models/guns.js).
 
 import { MeshBuilder, FINISH, finish, shade } from '../gl/meshkit.js';
 import { PLAYER_SKELETON as S } from '../anim/skeleton.js';
@@ -33,12 +35,18 @@ const T_LOOK = {
   vest: [0.24, 0.23, 0.15], pants: [0.6, 0.52, 0.37], gloves: [0.16, 0.13, 0.11], boots: [0.25, 0.18, 0.12],
   belt: [0.2, 0.16, 0.12], patch: [0.72, 0.16, 0.1],
 };
-// SAS-style CT: navy uniform, a dark plate carrier with pouches, black balaclava, knee pads;
-// the helmet only with ANIM_HELMET.
+// The CT, a police tactical unit's kit (real-world gear, no unit's insignia): a navy combat
+// shirt (its body a darker knit than the sleeves) and trousers, a dark plate carrier (rigid
+// plates front and back, a cummerbund, shoulder straps, magazine pouches, a radio), a belt with
+// pouches and a drop-leg holster, knee and elbow pads, a black balaclava, goggles and a
+// headset; a high-cut helmet over them only with ANIM_HELMET, else a watch cap.
+// (client/models/arms.js takes jacket and gloves for the first-person sleeves.)
 const CT_LOOK = {
   head: BLACK, jacket: [0.23, 0.27, 0.36], shirt: [0.23, 0.27, 0.36], pants: [0.24, 0.28, 0.37],
   gloves: BLACK, boots: BLACK, belt: [0.15, 0.15, 0.16], vest: [0.13, 0.14, 0.17], pads: [0.14, 0.15, 0.17],
-  helmet: [0.2, 0.23, 0.22], cap: [0.15, 0.15, 0.17],
+  helmet: [0.2, 0.23, 0.22], cap: [0.15, 0.15, 0.17], torso: [0.19, 0.22, 0.3], pouch: [0.19, 0.2, 0.24],
+  holster: [0.1, 0.1, 0.11], cups: [0.17, 0.19, 0.16], rail: [0.11, 0.11, 0.12],
+  lens: finish([0.42, 0.6, 0.74], FINISH.METAL), mags: finish([0.24, 0.24, 0.26], FINISH.METAL),
 };
 // Hostage: a civilian in a light blue shirt and grey trousers, bare-headed.
 const H_LOOK = {
@@ -153,6 +161,93 @@ const TORSO_SECTIONS = [[33.5, 6.5, 4.3, 3, -0.2], [37, 7.2, 4.9, 3, -0.4], [41,
   [57.3, 4.3, 3.3, 2.2, -0.1], [58.9, 3.0, 2.7, 2.2, -0.1]];
 const torsoAt = (grow = 0, from = 0, to = TORSO_SECTIONS.length) => TORSO_SECTIONS.slice(from, to)
   .map(([z, a, bb, n, x]) => ({ at: [x, 0, z], a: a + grow, b: bb + grow, n }));
+// The torso's section at any height between the listed ones, grown by `grow`: bands round it.
+function torsoSection(z, grow = 0) {
+  let i = 0;
+  while (i + 2 < TORSO_SECTIONS.length && TORSO_SECTIONS[i + 1][0] < z) i++;
+  const p = TORSO_SECTIONS[i], q = TORSO_SECTIONS[i + 1], t = (z - p[0]) / (q[0] - p[0]), at = (k) => p[k] + (q[k] - p[k]) * t;
+  return { at: [at(4), 0, z], a: at(1) + grow, b: at(2) + grow, n: at(3) };
+}
+// A pouch: an upright rounded block, sx deep, sy wide and sz high about (cx, cy, cz), 28
+// triangles (a bevelled box is 108).
+const pouch = (m, sx, sy, sz, cx, cy, cz) => m.sweep([{ at: [cx, cy, cz - sz / 2], a: sy / 2, b: sx / 2, n: 4 },
+  { at: [cx, cy, cz + sz / 2], a: sy / 2, b: sx / 2, n: 4 }], 8, [1, 0, 0], 'flat');
+
+// The CT's plate carrier (near and middle meshes; the far one keeps a plain vest), skinned up
+// the spine like the torso under it, so it bends with it and stays on the chest when it leans
+// (plates on one bone would lift off it). Plates as slabs with cut upper corners, proud of a
+// cummerbund round the ribs, straps over the shoulders from plate to plate; on the front three
+// magazine pouches and an admin pouch, on the back a radio and its antenna. `close` adds what
+// is a pixel or two past 250 units: the magazines' tops, webbing rows, a drag handle.
+// [height, the plate's outer face (x), half width]
+const PLATE_FRONT = [[43.9, 5.05, 4.7], [47.5, 5.6, 5], [51.6, 6.1, 5], [54.7, 5.55, 3.7]];
+const PLATE_BACK = [[44.2, -4.85, 4.7], [48, -5.2, 5], [51.8, -5.55, 5], [54.7, -5, 3.7]];
+const PLATE_DEPTH = 1.6; // (half: its inner face is inside the body)
+const faceAt = (plate, z) => {
+  let i = 0;
+  while (i + 2 < plate.length && plate[i + 1][0] < z) i++;
+  return plate[i][1] + (plate[i + 1][1] - plate[i][1]) * (z - plate[i][0]) / (plate[i + 1][0] - plate[i][0]);
+};
+// (the strap's middle line over the shoulder at y 3.4, a little off the trapezius: x, z)
+const STRAP = [[3.9, 54.4], [3.85, 55.4], [2.4, 57.7], [0, 58.75], [-2.6, 57.7], [-4.05, 55.4], [-4.3, 54.3]];
+function carrier(b, L, close) {
+  b.color(shade(L.vest, 1.2)).sweep([41.8, 46, 48.8].map((z) => torsoSection(z, 0.3)), 16, [1, 0, 0], 'flat'); // cummerbund
+  b.color(L.vest);
+  for (const [plate, sign] of [[PLATE_FRONT, 1], [PLATE_BACK, -1]]) {
+    b.sweep(plate.map(([z, x, a]) => ({ at: [x - sign * PLATE_DEPTH, 0, z], a, b: PLATE_DEPTH, n: 4 })), 12, [1, 0, 0], 'flat');
+  }
+  for (const s of [-1, 1]) { // (tilted outward down, as the shoulder falls away from the neck)
+    b.sweep(STRAP.map(([x, z]) => ({ at: [x, s * 3.4, z], a: 0.3, b: 0.9, n: 4 })), 8, [0, s * 0.79, -0.61], 'flat');
+  }
+  b.color(L.pouch);
+  for (const y of [-3.1, 0, 3.1]) pouch(b, 1.3, 2.7, 3.6, faceAt(PLATE_FRONT, 46.3) + 0.45, y, 46.3); // magazines
+  pouch(b, 0.7, 4.6, 2.3, faceAt(PLATE_FRONT, 51.8) + 0.1, 0, 51.8); // admin pouch
+  pouch(b, 1.3, 2.5, 3.6, faceAt(PLATE_BACK, 50.9) - 0.4, 3, 50.9); // the radio, high on the back
+  b.skin().bone(B('spine_3')).color(L.rail).push().translate(faceAt(PLATE_BACK, 51) - 0.5, 3.7, 52.5).capsule(0.17, 5.1, 5, 1).pop(); // antenna
+  b.skin(TORSO);
+  if (!close) return;
+  b.bevel(0);
+  b.color(L.mags);
+  for (const y of [-3.1, 0, 3.1]) b.box(0.7, 1.9, 0.9, faceAt(PLATE_FRONT, 48.4) + 0.2, y, 48.4);
+  b.color(shade(L.vest, 1.45));
+  for (const z of [45.6, 47.4]) b.box(0.24, 8.2, 0.55, faceAt(PLATE_BACK, z) - 0.04, 0, z); // webbing rows
+  b.box(0.5, 2.6, 0.8, faceAt(PLATE_BACK, 54.7) - 0.15, 0, 54.5); // drag handle
+  b.bevel(0.3);
+}
+
+// The CT's head gear over the balaclava (near and middle meshes), all inside the head's hit
+// box: goggles (a frame round the face, its strap back to the ears, one lens), a headset (a
+// cup over each ear, a boom microphone on the left), and under `helmet` a high-cut helmet (its
+// rim over the ears, lower over the nape, side rails that carry the cups' arms and a mount on
+// the brow), else a band over the cap from cup to cup.
+const GOGGLES = [[1.9, 4.5, 0.15, 0.45], [3.1, 4, 0.2, 0.5], [4.15, 3.15, 0.42, 0.95], [4.85, 1.7, 0.45, 1], [5.15, 0, 0.45, 0.9]];
+const LENS = [[4.7, 2.75], [5.3, 1.5], [5.55, 0]]; // (a little proud of the frame)
+const BAND = [[4.4, 65.2], [4.2, 67.3], [2.9, 69.3], [0, 70.15]];
+const bothSides = (half, f) => [...half.map((p) => f(p, -1)), ...half.slice(0, -1).reverse().map((p) => f(p, 1))];
+function helmetWarp([x, y, z]) { // the high cut: the shell's skirt pulled up into a rim
+  const u = x - 1, rim = 66.2 - 2.3 * smooth01((-0.6 - u) / 2.2) - 0.2 * smooth01((u - 1.2) / 1.5);
+  return [x, y, z < rim ? rim - (rim - z) * 0.06 : z];
+}
+function headGear(b, L, helmet) {
+  b.color(BLACK).sweep(bothSides(GOGGLES, ([x, y, a, bb], s) => ({ at: [x, s * y, 65], a, b: bb, n: 4 })), 8, [0, 0, 1], 'flat');
+  b.color(L.lens).sweep(bothSides(LENS, ([x, y], s) => ({ at: [x, s * y, 65], a: 0.25, b: 0.62, n: 4 })), 8, [0, 0, 1], 'flat');
+  b.color(L.cups);
+  for (const s of [-1, 1]) b.rbox(2.3, 0.9, 3, 0.4, 0.7, s * 4.42, 63.9, 1); // (0.37 out of the head's box, as the old helmet's sides)
+  if (helmet) {
+    b.color(L.helmet).warp(helmetWarp).push().translate(1, 0, 0)
+      .lathe([[4.55, 63.6], [4.7, 65.2], [4.72, 66.6], [3.95, 68.7], [2.2, 69.9], [0, 70.4]], 16).pop().warp();
+  } else {
+    b.color(L.rail).sweep(bothSides(BAND, ([y, z], s) => ({ at: [0.7, s * y, z], a: 0.18, b: 0.6, n: 4 })), 8, [1, 0, 0], 'flat');
+  }
+  b.bevel(0).color(L.rail);
+  segment(b, [1.6, 4.5, 62.8], [4.7, 2.4, 61.5], 0.16, 1, 5); // the microphone's boom
+  b.push().translate(4.8, 2.3, 61.45).sphere(0.36, 6, 3).pop();
+  if (helmet) {
+    for (const s of [-1, 1]) b.box(3.4, 0.3, 0.7, 0.9, s * 4.75, 66.95).box(0.4, 0.3, 1.5, 0.7, s * 4.75, 65.95); // rail, the cup's arm
+    b.box(0.5, 1.5, 1.3, 5.45, 0, 67.6); // the mount on the brow
+  }
+  b.bevel(0.3);
+}
 
 // The players' hands: closed round a pistol grip (HAND_CURL, handshape.js), HAND_SIZE times the
 // first-person hands (a gloved hand beside a sleeved wrist). client/anim/playeranim.js puts the
@@ -172,7 +267,7 @@ const HAND_THUMB = [[0.9, 0.1, 1.2], [2.2, 0.05, 1.6], [3.4, 0.15, 1.55]]; // fo
 
 // A body's three meshes, by how far the figure is from the eye (client/gl/playermodels.js: the
 // models pass costs by the triangle): LOD_NEAR with everything; LOD_MID without what is under
-// a pixel past ~250 units (the fingers: a fist); LOD_FAR, the same tubes and bones with fewer
+// a pixel past ~250 units (the fingers: a fist; the CT's small kit); LOD_FAR, the same tubes and bones with fewer
 // segments and without the small parts (eyes, pouches, buckle), under 1,700 triangles: from a
 // distance it prints the same silhouette.
 export const LOD_NEAR = 0, LOD_MID = 1, LOD_FAR = 2;
@@ -184,17 +279,24 @@ export function buildPlayer(team, helmet = false, level = LOD_NEAR) {
   const L = LOOKS[team] || T_LOOK;
   const b = new MeshBuilder().bevel(0.3);
   const fine = !coarse;
+  const kit = team === 'CT' && fine; // the CT's gear: carrier(), headGear() and the parts marked below
   const sg = (n) => (coarse ? Math.max(4, Math.round(n * 0.4)) : n); // segments
 
   // Torso: the trousers' hips, the jacket from the belt up, blended up the spine.
   b.skin(TORSO).color(L.pants).sweep(torsoAt(0, 0, 3), sg(16), [1, 0, 0]);
-  b.color(L.jacket).sweep(torsoAt(-0.05, 2), sg(16), [1, 0, 0]);
+  b.color(L.torso || L.jacket).sweep(torsoAt(-0.05, 2), sg(16), [1, 0, 0]);
   b.color(L.belt).sweep([{ at: [-0.15, 0, 39.2], a: 7.0, b: 4.75, n: 3 }, { at: [-0.05, 0, 40.6], a: 6.75, b: 4.55, n: 3 }], sg(16),
     [1, 0, 0], 'flat');
   if (fine) {
     b.color(shade(L.belt, 1.6)).rbox(0.5, 1.6, 1.2, 0.2, 4.6, 0, 39.9, 1); // buckle
   }
-  if (L.vest) { // chest rig / plate carrier over the jacket, pouches on the front
+  if (kit) {
+    carrier(b, L, close);
+    b.color(L.torso).sweep([{ at: [0.15, 0, 57.8], a: 3.15, b: 2.9 }, { at: [0.2, 0, 59.3], a: 3, b: 2.75 }], 12, [1, 0, 0], 'flat'); // collar
+    b.color(L.pouch);
+    for (const y of [3.2, 4.9]) pouch(b, 1, 1.4, 2.6, 4.75 - (y - 3.2) * 0.3, y, 39.8); // pistol magazines on the belt, left
+    pouch(b, 1.6, 3.2, 3.4, -5.1, -4.4, 38.6); // a dump pouch behind the right hip
+  } else if (L.vest) { // chest rig / plate carrier over the jacket, pouches on the front
     b.color(L.vest).sweep(torsoAt(0.45, 2, 7), sg(16), [1, 0, 0], 'flat');
     if (fine) {
       b.color(shade(L.vest, 1.25));
@@ -238,8 +340,10 @@ export function buildPlayer(team, helmet = false, level = LOD_NEAR) {
     }
     eyes(65.1, 4.8);
   } else { // a face cover with an eye slit
-    b.color(SKIN).push().translate(4.3, 0, 64.9).scale(0.7, 2.7, 0.85).sphere(1, sg(12), coarse ? 3 : 6).pop();
-    eyes(64.95, 4.95, 0.55); // (the brows inside the slit)
+    if (!kit) { // (the CT's slit and eyes are behind his goggles)
+      b.color(SKIN).push().translate(4.3, 0, 64.9).scale(0.7, 2.7, 0.85).sphere(1, sg(12), coarse ? 3 : 6).pop();
+      eyes(64.95, 4.95, 0.55); // (the brows inside the slit)
+    }
     if (team === 'T') { // the shemagh: a muffle over the mouth, a knot and its tail at the back
       b.color(L.head).push().translate(4.0, 0, 61.8).scale(1.1, 3.2, 1.7).sphere(1, sg(12), coarse ? 3 : 6).pop();
       if (fine) b.push().translate(-3.6, 0, 64.6).scale(0.8, 1.2, 1).sphere(1, 10, 5).pop();
@@ -247,17 +351,15 @@ export function buildPlayer(team, helmet = false, level = LOD_NEAR) {
         sg(8), [-1, 0, 0]);
     }
   }
-  if (team === 'CT' && helmet) {
-    // (round, not on the skull's shape: it already clears it, and a deeper back left the head box)
-    b.color(L.helmet).push().translate(1, 0, 0).lathe([[4.75, 64.6], [4.85, 66.4], [3.95, 68.7], [2.2, 69.9], [0, 70.4]], sg(16)).pop();
-    b.color(BLACK).rbox(1, 6.8, 1.5, 0.4, 4.95, 0, 65, 1); // goggles band
-    if (fine) {
-      b.color(finish([0.42, 0.6, 0.74], FINISH.METAL));
-      for (const y of [-1.4, 1.4]) b.push().translate(5.4, y, 65).scale(0.2, 1.1, 0.6).sphere(1, 10, 4).pop();
-    }
-  } else if (team === 'CT') {
+  if (team === 'CT' && !helmet) {
     b.color(L.cap).warp(headWarp(false)).push().translate(1, 0, 0).lathe([[4.35, 65.8], [3.7, 68.6], [2, 69.6], [0, 69.9]],
       sg(16)).pop().warp();
+  }
+  if (kit) headGear(b, L, helmet);
+  else if (team === 'CT') { // the far mesh: a black band with a lens for the goggles, the helmet's shell
+    b.color(BLACK).rbox(1, 6.8, 1.5, 0.4, 4.95, 0, 65, 1);
+    b.bevel(0).color(L.lens).box(0.3, 4.6, 1, 5.45, 0, 65).bevel(0.3);
+    if (helmet) b.color(L.helmet).warp(helmetWarp).push().translate(1, 0, 0).lathe([[4.55, 63.6], [4.72, 66.6], [3.95, 68.7], [2.2, 69.9], [0, 70.4]], sg(16)).pop().warp();
   }
 
   let hands = 0;
@@ -283,6 +385,8 @@ export function buildPlayer(team, helmet = false, level = LOD_NEAR) {
       if (L.patch) m.color(L.patch).push().translate(0.2, sy + 3.6, sz + 2.42).scale(1.25, 1.25, 0.3).sphere(1, 8, 4).pop();
     }
     if (fine) m.color(L.gloves).push().translate(0, hy - 1.6, sz).rotate(0, 0, -90).lathe([[1.5, 0], [1.6, 0.4], [1.45, 1.8]], 12).pop();
+    if (kit) m.color(L.pads).sweep([{ at: [-1.75, ey - 1.5, sz], a: 0.55, b: 1.35, n: 3 }, { at: [-1.9, ey + 0.2, sz], a: 0.6, b: 1.5, n: 3 },
+      { at: [-1.8, ey + 1.9, sz], a: 0.55, b: 1.35, n: 3 }], 8); // elbow pad
     m.skin();
     // The hand (see HAND_CURL): the back of the hand widening from the wrist to the knuckles,
     // four fingers of three joints curled from the knuckles round the grip's front to its far
@@ -325,6 +429,17 @@ export function buildPlayer(team, helmet = false, level = LOD_NEAR) {
     if (fine) {
       if (team === 'T') m.color(shade(L.pants, 0.88)).rbox(3.6, 1.5, 4.2, 0.6, 0.1, ly + 3.75, 27, 1); // cargo pocket
       if (L.pads) m.color(L.pads).rbox(1.5, 3.8, 3.9, 0.7, 2.95, ly, 20, 1); // knee pad
+    }
+    if (kit) { // the knee pad's strap round the leg
+      m.color(shade(L.pads, 0.8)).sweep([19.5, 20.5].map((z) => ({ at: [0.33, ly, z], a: 3.07, b: 3.22 })), 10, [1, 0, 0], 'flat');
+    }
+    if (kit && gun) { // the right thigh: a drop-leg holster on a panel, a strap round the thigh, one up to the belt
+      m.color(L.holster).sweep([27.9, 29.1].map((z) => ({ at: [0.22, ly + 0.07, z], a: 3.72 + (z - 25) * 0.1 + 0.25, b: 3.97 + (z - 25) * 0.117 + 0.25 })),
+        10, [1, 0, 0], 'flat');
+      pouch(m, 3.6, 0.5, 4.8, 0.6, ly + 4, 29.6);
+      m.sweep([{ at: [0.75, ly + 4.6, 32.4], a: 0.75, b: 1.35, n: 4 }, { at: [0.2, ly + 4.45, 26.3], a: 0.55, b: 0.85, n: 4 }], 8, [1, 0, 0], 'flat'); // (within 0.3 of the legs' box)
+      m.color(L.belt).sweep([{ at: [0.6, ly + 4.3, 31.6], a: 0.15, b: 0.7, n: 4 }, { at: [0.6, ly + 4.5, 36.6], a: 0.15, b: 0.7, n: 4 },
+        { at: [0.4, ly + 3.25, 39.9], a: 0.15, b: 0.7, n: 4 }], 8, [1, 0, 0], 'flat');
     }
     // Above the foot: a boot's shaft up the shin (bending with the ankle under it: the leg's
     // skin), laced up a darker tongue, the T's trousers bloused over its top; the hostage's
