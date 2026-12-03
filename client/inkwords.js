@@ -10,6 +10,7 @@
 // per frame; update() only fades the gunfire lines.
 
 import { GUN_SOUNDS } from './audio.js';
+import { page } from './turn.js'; // the page's width and height (turned on a phone held upright)
 
 const POOL = 24;
 const TICKER_GAP_MS = 260; // no shot for this long ends a burst's word
@@ -117,7 +118,7 @@ export class InkWords {
     if (!this.enabled) return;
     const it = this.items[this.next];
     this.next = (this.next + 1) % POOL;
-    const el = it.el, s = (size * innerHeight / 720).toFixed(1);
+    const el = it.el, s = (size * page.h / 720).toFixed(1);
     if (cls !== it.cls) {
       it.cls = cls;
       el.className = `pop ${cls}`;
@@ -141,8 +142,8 @@ export class InkWords {
     if (w <= 1) return false;
     const sx = (m[0] * x + m[4] * y + m[8] * z + m[12]) / w, sy = (m[1] * x + m[5] * y + m[9] * z + m[13]) / w;
     if (sx < -1.2 || sx > 1.2 || sy < -1.2 || sy > 1.2) return false;
-    this.sx = (sx * 0.5 + 0.5) * innerWidth;
-    this.sy = (0.5 - sy * 0.5) * innerHeight;
+    this.sx = (sx * 0.5 + 0.5) * page.w;
+    this.sy = (0.5 - sy * 0.5) * page.h;
     return true;
   }
 
@@ -150,7 +151,7 @@ export class InkWords {
   // to the side it was on (either, from the middle), where a comic puts the sound beside the
   // action. False if it had to move.
   aside() {
-    const cx = innerWidth / 2, cy = innerHeight / 2, r = CLEAR * innerHeight;
+    const cx = page.w / 2, cy = page.h / 2, r = CLEAR * page.h;
     const dx = this.sx - cx, dy = this.sy - cy;
     if (dx * dx + dy * dy >= r * r) return true;
     const side = dx > 4 ? 1 : dx < -4 ? -1 : Math.random() < 0.5 ? -1 : 1;
@@ -174,8 +175,8 @@ export class InkWords {
 
   // We killed someone: above the crosshair, clear of it.
   kill(headshot) {
-    this.spawn(headshot ? 'HEADSHOT!' : pick(['KAPOW!', 'KRAK!', 'WHAMMO!']), 'big', innerWidth * rnd(0.46, 0.54),
-      innerHeight * 0.29, headshot ? 46 : 42, 900);
+    this.spawn(headshot ? 'HEADSHOT!' : pick(['KAPOW!', 'KRAK!', 'WHAMMO!']), 'big', page.w * rnd(0.46, 0.54),
+      page.h * 0.29, headshot ? 46 : 42, 900);
   }
 
   // Our bullet hit a wall at (x, y, z): now and then a word, beside the crosshair. No spark:
@@ -211,12 +212,12 @@ export class InkWords {
   shot(profile, now) {
     const s = SHOTS.get(profile);
     if (!s || !this.enabled) return;
-    const x = innerWidth * 0.8 + rnd(-50, 20), y = innerHeight * 0.64 + rnd(-30, 25);
+    const x = page.w * 0.8 + rnd(-50, 20), y = page.h * 0.64 + rnd(-30, 25);
     if (s.words) {
       this.spawn(pick(s.words), s.big ? 'shot big' : 'shot', x, y, s.size * rnd(0.9, 1.1), 650);
       return;
     }
-    const size = s.size * innerHeight / 720;
+    const size = s.size * page.h / 720;
     if (this.burst !== s || now - this.lastBeat > TICKER_GAP_MS) { // a new spray
       for (const l of this.lines) l.el.hidden = true;
       this.burst = s;
@@ -232,8 +233,8 @@ export class InkWords {
       }
       this.line = this.lineCount++ % LINES;
       const l = this.lines[this.line];
-      l.x = innerWidth * 0.5 + (this.lineCount % 2 ? 0 : size * 0.8) + rnd(-10, 10);
-      l.y = innerHeight * 0.8 + rnd(-6, 6);
+      l.x = page.w * 0.5 + (this.lineCount % 2 ? 0 : size * 0.8) + rnd(-10, 10);
+      l.y = page.h * 0.8 + rnd(-6, 6);
       l.el.className = 'pop ticker';
       l.el.style.setProperty('--s', `${size.toFixed(1)}px`);
       l.el.style.setProperty('--r', `${((this.lineCount % 2 ? -1 : 1) * rnd(3, 8)).toFixed(1)}deg`);

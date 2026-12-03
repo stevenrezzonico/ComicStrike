@@ -4,6 +4,7 @@
 // The window moves by its title bar and resizes from its corner; where it was is kept in
 // localStorage (a convenience: the console works the same without it).
 import { quote } from '../shared/cvars.js';
+import { deltaToPage, page, rectToPage } from './turn.js';
 
 const MAX_LINES = 400;
 const HISTORY = 50;
@@ -74,10 +75,10 @@ export class ConsoleWindow {
       if (e.button !== 0 || e.target.closest('button')) return;
       e.preventDefault();
       handle.setPointerCapture(e.pointerId);
-      const r = this.el.getBoundingClientRect();
+      const r = rectToPage(this.el.getBoundingClientRect()); // (page coordinates: turned on a phone held upright)
       const from = { x: r.left, y: r.top, w: r.width, h: r.height };
-      const x0 = e.clientX, y0 = e.clientY;
-      const move = (m) => this.place(apply(from, m.clientX - x0, m.clientY - y0));
+      const x0 = e.clientX, y0 = e.clientY, d = [0, 0];
+      const move = (m) => this.place(apply(from, ...deltaToPage(m.clientX - x0, m.clientY - y0, d)));
       const up = () => {
         handle.removeEventListener('pointermove', move);
         handle.removeEventListener('pointerup', up);
@@ -95,7 +96,7 @@ export class ConsoleWindow {
 
   // Puts the window at `g`, kept inside the page (its bar always reachable).
   place(g) {
-    const vw = innerWidth, vh = innerHeight;
+    const vw = page.w, vh = page.h;
     const w = Math.round(Math.min(Math.max(g.w, Math.min(MIN_W, vw)), vw));
     const h = Math.round(Math.min(Math.max(g.h, Math.min(MIN_H, vh)), vh));
     const x = Math.round(Math.min(Math.max(g.x, 0), vw - w));
@@ -222,7 +223,10 @@ export class ConsoleWindow {
     this.list.replaceChildren();
     this.list.style.display = items.length ? 'block' : 'none';
     // Under the line, or over it when the window sits low on the page.
-    if (items.length) this.list.classList.toggle('up', this.input.getBoundingClientRect().bottom + 260 > innerHeight);
+    if (items.length) {
+      const r = rectToPage(this.input.getBoundingClientRect());
+      this.list.classList.toggle('up', r.top + r.height + 260 > page.h);
+    }
     items.forEach((it, i) => {
       const row = document.createElement('div');
       row.className = 'item';

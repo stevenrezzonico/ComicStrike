@@ -4,10 +4,12 @@
 
 import { keyName, MOUSE_NAMES } from './binds.js';
 import { stickButtons, STICK_ZONE, STICK_BITS, TOUCH_SLOP } from './touch.js';
+import { deltaToPage, PORTRAIT, rectToPage, toPage } from './turn.js';
 
 export const SELECT_LAST = -2; // switch to the previous weapon (lastinv)
 const TOUCH_COUNTS = 4; // mouse counts per pixel of a touch drag (a screen's width turns about half round)
 const TOUCH_FIRST = matchMedia('(pointer: coarse)'); // a phone or tablet (iPadOS too, trackpad or not): always a soft lock
+const P = [0, 0], BOX = {}; // a finger's place and the canvas's box in the page's coordinates (client/turn.js)
 
 export class Input {
   constructor(canvas) {
@@ -65,19 +67,20 @@ export class Input {
     canvas.addEventListener('touchstart', (e) => {
       if (!this.locked) return;
       e.preventDefault();
-      const rect = canvas.getBoundingClientRect();
+      const rect = rectToPage(canvas.getBoundingClientRect(), BOX);
       for (const t of e.changedTouches) {
-        const b = this.onTouchDown(t.identifier, t.clientX, t.clientY);
+        const [x, y] = toPage(t.clientX, t.clientY, P);
+        const b = this.onTouchDown(t.identifier, x, y);
         if (b && !b.look) continue;
-        if (!b && this.stickId < 0 && t.clientX < rect.left + rect.width * STICK_ZONE) {
+        if (!b && this.stickId < 0 && x < rect.left + rect.width * STICK_ZONE) {
           this.stickId = t.identifier;
-          this.stickX = t.clientX;
-          this.stickY = t.clientY;
-          this.onStick(true, t.clientX, t.clientY, 0, 0);
+          this.stickX = x;
+          this.stickY = y;
+          this.onStick(true, x, y, 0, 0);
         } else if (this.touchId < 0) {
           this.touchId = t.identifier;
-          this.touchX = t.clientX;
-          this.touchY = t.clientY;
+          this.touchX = x;
+          this.touchY = y;
           this.touchSlop = b ? TOUCH_SLOP : 0;
         }
       }
@@ -86,20 +89,21 @@ export class Input {
       if (!this.locked) return;
       e.preventDefault();
       for (const t of e.changedTouches) {
+        const [x, y] = toPage(t.clientX, t.clientY, P);
         if (t.identifier === this.stickId) {
-          const dx = t.clientX - this.stickX, dy = t.clientY - this.stickY;
+          const dx = x - this.stickX, dy = y - this.stickY;
           this.setStick(stickButtons(dx, dy));
           this.onStick(true, this.stickX, this.stickY, dx, dy);
         } else if (t.identifier === this.touchId) {
-          const dx = t.clientX - this.touchX, dy = t.clientY - this.touchY;
+          const dx = x - this.touchX, dy = y - this.touchY;
           if (this.touchSlop > 0) {
             if (dx * dx + dy * dy < this.touchSlop * this.touchSlop) continue;
             this.touchSlop = 0;
           }
           this.mouseDX += dx * TOUCH_COUNTS;
           this.mouseDY += dy * TOUCH_COUNTS;
-          this.touchX = t.clientX;
-          this.touchY = t.clientY;
+          this.touchX = x;
+          this.touchY = y;
         }
       }
     }, { passive: false });
@@ -114,8 +118,9 @@ export class Input {
     canvas.addEventListener('touchcancel', touchEnd);
     document.addEventListener('mousemove', (e) => {
       if (!this.locked) return;
-      this.mouseDX += e.movementX;
-      this.mouseDY += e.movementY;
+      deltaToPage(e.movementX, e.movementY, P); // (a trackpad on a turned tablet)
+      this.mouseDX += P[0];
+      this.mouseDY += P[1];
     });
     document.addEventListener('mousedown', (e) => {
       // Under a soft lock the cursor is free: a click on the pause button is not a shot.
@@ -194,6 +199,12 @@ export class Input {
     this.stickId = -1;
     this.setStick(0);
     this.onStick(false, 0, 0, 0, 0);
+  }
+
+  // The page turned (client/turn.js): the fingers down were placed in the other frame.
+  dropTouches() {
+    this.touchId = -1;
+    if (this.stickId >= 0) this.dropStick();
   }
 
   // A one-tick button (drop, ...).
@@ -287,6 +298,24 @@ export class Input {
     try {
       await doc.documentElement.requestFullscreen({ navigationUI: 'hide' });
     } catch { /* no gesture, or the browser refused */ }
+  }
+
+  // A phone or tablet held upright plays on its side: full screen with the screen locked in
+  // landscape where the browser allows it (Android Chrome); called in the tap that starts or
+  // resumes a game, as fullscreen needs one. Elsewhere (iOS) the page turns itself
+  // (body.turned, client/turn.js). leaveFullscreen lets both go.
+  landscape() {
+    if (!PORTRAIT || !PORTRAIT.matches) return;
+    const doc = this.canvas.ownerDocument, root = doc.documentElement;
+    if (doc.fullscreenElement || !root.requestFullscreen) return;
+    let full;
+    try {
+      full = root.requestFullscreen({ navigationUI: 'hide' });
+    } catch (e) {
+      full = Promise.reject(e);
+    }
+    Promise.resolve(full).then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'))
+      .catch(() => {}); // refused: the page turns instead
   }
 
   // Back to the window: leaving the game, or the cvar turned off.

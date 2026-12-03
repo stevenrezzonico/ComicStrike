@@ -14,8 +14,19 @@
     --display: Impact, Haettenschweiler, "Arial Narrow Bold", "Arial Black", sans-serif;
     --body: "Comic Sans MS", "Comic Neue", "Chalkboard SE", "Trebuchet MS", sans-serif;
     color-scheme: light;
+    /* The window's units and notch insets, as the page sees them (swapped in body.turned). */
+    --vw: 1vw; --vh: 1vh; --safe-t: env(safe-area-inset-top, 0px); --safe-r: env(safe-area-inset-right, 0px);
+    --safe-b: env(safe-area-inset-bottom, 0px); --safe-l: env(safe-area-inset-left, 0px);
   }
   html, body { margin: 0; height: 100%; background: var(--ink); overflow: hidden; }
+  /* A phone or tablet held upright, in a game: the page turned a quarter turn clockwise in the
+     window and laid out landscape, as with the phone on its side (client/turn.js maps fingers
+     and boxes; where the browser can lock the screen in landscape, Android, it does that instead).
+     The window's units and notch insets turn with it. */
+  body.turned { position: fixed; top: 0; left: 0; width: 100dvh; height: 100dvw; transform-origin: 0 0;
+    transform: rotate(90deg) translateY(-100%); --vw: 1dvh; --vh: 1dvw;
+    --safe-t: env(safe-area-inset-right, 0px); --safe-r: env(safe-area-inset-bottom, 0px);
+    --safe-b: env(safe-area-inset-left, 0px); --safe-l: env(safe-area-inset-top, 0px); }
   #view { display: block; width: 100%; height: 100%; image-rendering: pixelated; touch-action: none; }
   /* The pause button, on devices without a Pointer Lock API (a tablet: no Escape key): small,
      at the top beside the round bar (its width in --roundbar-w, kept by main.js). */
@@ -27,8 +38,8 @@
      finger lands on the left of the canvas, and translucent paper discs placed by touch.js
      (the layer keeps out of the notch; the fingers are hit-tested in input.js, so the
      buttons themselves take no events and the view turns under them too). */
-  #touch { position: fixed; inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
-      env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  #touch { position: fixed; inset: var(--safe-t) var(--safe-r)
+      var(--safe-b) var(--safe-l);
     display: none; pointer-events: none; user-select: none; -webkit-user-select: none;
     --touch-alpha: 0.45; --touch-scale: 1; }
   body.softplay #touch { display: block; }
@@ -56,6 +67,10 @@
   @media (max-height: 560px) {
     body.softplay #killfeed { font-size: 15px; }
     body.softplay #killfeed div:nth-last-child(n+3) { display: none; }
+  }
+  @media (max-width: 560px) { /* (the same on a turned page: its height is the window's width) */
+    body.turned.softplay #killfeed { font-size: 15px; }
+    body.turned.softplay #killfeed div:nth-last-child(n+3) { display: none; }
   }
   #status {
     position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center;
@@ -111,17 +126,18 @@
   #hud-loadout .on kbd { background: var(--yellow); color: var(--ink); }
   /* Short screens smaller; touch screens a row over the ammo in the middle, with no keys. */
   @media (max-height: 560px) { #hud-loadout { font-size: 14px; gap: 3px; } }
+  @media (max-width: 560px) { body.turned #hud-loadout { font-size: 14px; gap: 3px; } }
   body.softplay #hud-loadout { flex-direction: row; align-items: flex-end; font-size: 14px; gap: 10px; }
   body.softplay #hud-loadout kbd { display: none; }
   /* Scopes: ink around a circle, sniper cross lines or the AUG / SG 553 red dot. */
   #scope { position: fixed; inset: 0; display: none; pointer-events: none;
-    background: radial-gradient(circle at 50% 50%, transparent calc(47vh - 14px), rgba(23, 19, 15, 0.55) calc(47vh - 4px),
-      var(--ink) 47vh); }
+    background: radial-gradient(circle at 50% 50%, transparent calc(calc(47 * var(--vh)) - 14px), rgba(23, 19, 15, 0.55) calc(calc(47 * var(--vh)) - 4px),
+      var(--ink) calc(47 * var(--vh))); }
   #scope.cross, #scope.dot { display: block; }
   /* The hurt indicator (client/hurtdir.js): red ink arcs round the middle toward where the
      damage came from. */
   #hurtdir { position: fixed; inset: 0; pointer-events: none; }
-  #hurtdir svg { position: absolute; left: 50%; top: 50%; width: 38vh; height: 38vh; margin: -19vh 0 0 -19vh;
+  #hurtdir svg { position: absolute; left: 50%; top: 50%; width: calc(38 * var(--vh)); height: calc(38 * var(--vh)); margin: calc(-19 * var(--vh)) 0 0 calc(-19 * var(--vh));
     overflow: visible; will-change: transform, opacity; }
   #hurtdir path { fill: var(--red); fill-opacity: 0.85; stroke: var(--ink); stroke-width: 0.6; stroke-linejoin: round; }
   body.nohud #hurtdir, body.dying #hurtdir { display: none; }
@@ -175,7 +191,7 @@
     font: 15px/1.45 var(--body); color: var(--ink); pointer-events: none; }
   #vote b { display: block; font: 19px/1.2 var(--display); letter-spacing: 0.04em; margin-bottom: 2px; }
   #chat { position: fixed; left: 20px; bottom: 108px; display: flex; flex-direction: column; align-items: flex-start;
-    gap: 4px; max-width: min(560px, 60vw); font: 16px/1.3 var(--body); pointer-events: none; }
+    gap: 4px; max-width: min(560px, calc(60 * var(--vw))); font: 16px/1.3 var(--body); pointer-events: none; }
   #chat div { padding: 3px 9px 2px; background: var(--paper); color: var(--ink); border: 2px solid var(--ink);
     box-shadow: 3px 3px 0 var(--ink); word-break: break-word; animation: chatfade 12s linear forwards; }
   #chat.typing div { animation: none; }
@@ -186,7 +202,7 @@
   #chat .spec, #chat .console { color: #6d665c; -webkit-text-stroke: 0; }
   @keyframes chatfade { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
   #chatline { position: fixed; left: 20px; bottom: 76px; display: none; align-items: center; gap: 8px;
-    width: min(560px, 60vw); padding: 4px 8px; background: var(--paper-hi); border: 3px solid var(--ink);
+    width: min(560px, calc(60 * var(--vw))); padding: 4px 8px; background: var(--paper-hi); border: 3px solid var(--ink);
     box-shadow: 4px 4px 0 var(--ink); font: 16px/1.3 var(--body); color: var(--ink); z-index: 5; }
   #chatline span { font: 17px/1 var(--display); letter-spacing: 0.04em; white-space: nowrap; }
   #chatline input { flex: 1; min-width: 0; border: 0; background: none; color: var(--ink); font: inherit; outline: none; }
@@ -212,7 +228,7 @@
     color: var(--ink); }
   /* The round-end panel: the winner, the scores, the MVP, our damage report. */
   #roundpanel { position: fixed; left: 50%; top: 16%; transform: translateX(-50%) rotate(-1deg); display: none;
-    min-width: 400px; max-width: 80vw; padding: 10px 22px 14px; font: 15px/1.5 var(--body); text-align: center;
+    min-width: 400px; max-width: calc(80 * var(--vw)); padding: 10px 22px 14px; font: 15px/1.5 var(--body); text-align: center;
     pointer-events: none; }
   #roundpanel.on { display: block; }
   #roundpanel { --band: #514638; }
@@ -254,7 +270,7 @@
   #buymenu { position: fixed; inset: 0; display: none; cursor: default; user-select: none;
     background: radial-gradient(circle, rgba(31, 26, 23, 0.28) 0 34%, rgba(31, 26, 23, 0) 70%); }
   #buymenu .wheel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-    width: min(600px, calc(100vw - 32px), calc(100vh - 80px)); height: auto; overflow: visible;
+    width: min(600px, calc(calc(100 * var(--vw)) - 32px), calc(calc(100 * var(--vh)) - 80px)); height: auto; overflow: visible;
     filter: drop-shadow(6px 6px 0 var(--ink)); }
   #buymenu .ring { transform-box: view-box; transform-origin: 50% 50%; }
   #buymenu .ring.pop { animation: wheel-pop 160ms cubic-bezier(0.2, 1.4, 0.4, 1); }
@@ -289,7 +305,7 @@
     letter-spacing: 0.04em; pointer-events: none; }
   #hud-bomb.site { color: var(--money); animation: blink 0.8s steps(2) infinite; }
   @keyframes blink { 50% { opacity: 0.35; } }
-  #progress { position: fixed; left: 50%; top: 62%; transform: translateX(-50%); width: min(320px, calc(100vw - 32px));
+  #progress { position: fixed; left: 50%; top: 62%; transform: translateX(-50%); width: min(320px, calc(calc(100 * var(--vw)) - 32px));
     display: none; pointer-events: none; color: var(--yellow); font: 18px/1.5 var(--display); letter-spacing: 0.04em;
     text-align: center; -webkit-text-stroke: 1px var(--ink); paint-order: stroke fill; text-shadow: 2px 2px 0 var(--ink); }
   #progress > div:first-child { height: 12px; width: 0; background: var(--yellow); border: 2px solid var(--ink);
@@ -297,7 +313,7 @@
   #usehint { position: fixed; left: 50%; top: 70%; transform: translateX(-50%); display: none; pointer-events: none;
     padding: 2px 10px; background: var(--paper); color: var(--ink); border: 2px solid var(--ink);
     box-shadow: 3px 3px 0 var(--ink); font: 17px/1.4 var(--display); letter-spacing: 0.04em; white-space: nowrap; }
-  #console { position: fixed; left: 0; top: 0; width: min(960px, 100vw); height: 48vh; display: none;
+  #console { position: fixed; left: 0; top: 0; width: min(960px, calc(100 * var(--vw))); height: calc(48 * var(--vh)); display: none;
     flex-direction: column; box-sizing: border-box; padding: 0 8px 8px; background: rgba(23, 19, 15, 0.94);
     border-right: 3px solid var(--yellow); border-bottom: 3px solid var(--yellow); z-index: 10;
     font: 13px/1.35 Consolas, monospace; }
@@ -343,7 +359,7 @@
   body.startmenu > :not(#view, #menu, #console, #status, script) { visibility: hidden !important; }
   /* Death and spectator notice: a caption box. */
   #death {
-    position: fixed; left: 50%; top: 30%; transform: translateX(-50%) rotate(-1deg); display: none; max-width: 80vw;
+    position: fixed; left: 50%; top: 30%; transform: translateX(-50%) rotate(-1deg); display: none; max-width: calc(80 * var(--vw));
     padding: 8px 14px 6px; background: var(--yellow); border: 3px solid var(--ink); box-shadow: 4px 4px 0 var(--ink);
     color: var(--ink); font: 700 18px/1.4 var(--body); text-align: center; pointer-events: none;
   }
@@ -357,7 +373,7 @@
   #deathpanel.on { visibility: visible; }
   .dp-frame { position: absolute; inset: 0; box-shadow: inset 0 0 0 0 var(--paper), inset 0 0 0 0 var(--ink);
     transition: box-shadow 0.35s cubic-bezier(0.2, 1.3, 0.4, 1); }
-  #deathpanel.on .dp-frame { box-shadow: inset 0 0 0 3vh var(--paper), inset 0 0 0 3.8vh var(--ink); }
+  #deathpanel.on .dp-frame { box-shadow: inset 0 0 0 calc(3 * var(--vh)) var(--paper), inset 0 0 0 calc(3.8 * var(--vh)) var(--ink); }
   .dp-lines { position: absolute; inset: 0; opacity: 0; transform: scale(1.5);
     background: repeating-conic-gradient(from 0deg at 50% 45%, rgba(23, 19, 15, 0.8) 0deg 0.6deg, transparent 0.6deg 4.1deg),
       repeating-conic-gradient(from 1.7deg at 50% 45%, rgba(23, 19, 15, 0.6) 0deg 0.35deg, transparent 0.35deg 6.7deg);
@@ -370,19 +386,19 @@
   #deathpanel.on .dp-word { animation: dpword 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) 0.08s forwards; }
   @keyframes dpword { to { transform: translate(-50%, -50%) rotate(-8deg) scale(1); } }
   .dp-word .bk, .dp-word .fg { position: absolute; inset: -60% -26%; }
-  .dp-word .bk { background: var(--ink); transform: translate(0.8vh, 0.8vh) scale(1.06); }
+  .dp-word .bk { background: var(--ink); transform: translate(calc(0.8 * var(--vh)), calc(0.8 * var(--vh))) scale(1.06); }
   .dp-word .fg { background: var(--red); }
-  .dp-word b { position: relative; font: 15vh/1 var(--display); color: var(--yellow); letter-spacing: 0.02em;
-    -webkit-text-stroke: 0.8vh var(--ink); paint-order: stroke fill; text-shadow: 0.06em 0.06em 0 var(--ink); }
-  .dp-word small { position: relative; margin-top: 0.6vh; font: 4.2vh/1 var(--display); color: var(--paper-hi);
-    letter-spacing: 0.12em; -webkit-text-stroke: 0.3vh var(--ink); paint-order: stroke fill; }
+  .dp-word b { position: relative; font: calc(15 * var(--vh))/1 var(--display); color: var(--yellow); letter-spacing: 0.02em;
+    -webkit-text-stroke: calc(0.8 * var(--vh)) var(--ink); paint-order: stroke fill; text-shadow: 0.06em 0.06em 0 var(--ink); }
+  .dp-word small { position: relative; margin-top: calc(0.6 * var(--vh)); font: calc(4.2 * var(--vh))/1 var(--display); color: var(--paper-hi);
+    letter-spacing: 0.12em; -webkit-text-stroke: calc(0.3 * var(--vh)) var(--ink); paint-order: stroke fill; }
   .dp-word small:empty { display: none; }
-  .dp-caption { position: absolute; left: 7vh; top: 7vh; max-width: 60vw; padding: 1vh 1.6vh;
-    background: var(--yellow); border: 0.45vh solid var(--ink); box-shadow: 0.7vh 0.7vh 0 var(--ink);
+  .dp-caption { position: absolute; left: calc(7 * var(--vh)); top: calc(7 * var(--vh)); max-width: calc(60 * var(--vw)); padding: calc(1 * var(--vh)) calc(1.6 * var(--vh));
+    background: var(--yellow); border: calc(0.45 * var(--vh)) solid var(--ink); box-shadow: calc(0.7 * var(--vh)) calc(0.7 * var(--vh)) 0 var(--ink);
     transform: translateX(-120%) rotate(-1.5deg); transition: transform 0.35s cubic-bezier(0.2, 1.3, 0.4, 1) 0.15s; }
   #deathpanel.on .dp-caption { transform: translateX(0) rotate(-1.5deg); }
-  .dp-caption span { display: block; font: 700 3.2vh/1.15 var(--body); text-transform: uppercase; }
-  .dp-caption em { display: block; font: 2.4vh/1.2 var(--body); }
+  .dp-caption span { display: block; font: 700 calc(3.2 * var(--vh))/1.15 var(--body); text-transform: uppercase; }
+  .dp-caption em { display: block; font: calc(2.4 * var(--vh))/1.2 var(--body); }
   .dp-caption em:empty { display: none; }
   /* Comic sound words (client/inkwords.js). */
   #fx { position: fixed; inset: 0; pointer-events: none; overflow: hidden; contain: strict; } /* a word's text relaid out inside it alone */
@@ -410,7 +426,7 @@
      the open panel beside them (as tall as the window leaves it), over a dot-screened sky (start)
      or the dotted, dimmed game (pause). */
   #menu { position: fixed; inset: 0; z-index: 5; display: none; grid-template-columns: auto minmax(0, 760px);
-    grid-template-rows: auto auto 1fr; column-gap: 40px; padding: 4vh 5vw; box-sizing: border-box;
+    grid-template-rows: auto auto 1fr; column-gap: 40px; padding: calc(4 * var(--vh)) calc(5 * var(--vw)); box-sizing: border-box;
     background: radial-gradient(circle, var(--sky-dot) 32%, transparent 34%) 0 0 / 11px 11px, var(--sky);
     color: var(--ink); font: 15px/1.45 var(--body); overflow-y: auto; }
   #menu.open { display: grid; }
@@ -418,10 +434,10 @@
   #menu.pause { background: radial-gradient(circle, rgba(23, 19, 15, 0.45) 1.5px, transparent 2.2px) 0 0 / 8px 8px,
     rgba(23, 19, 15, 0.45); }
   #menu.pause .menu-logo { display: none; } /* (it covered the radar and the round bar) */
-  #menu.pause .menu-nav { margin-top: calc(27vh + 30px); } /* under the radar */
+  #menu.pause .menu-nav { margin-top: calc(calc(27 * var(--vh)) + 30px); } /* under the radar */
   .menu-logo { grid-column: 1 / -1; contain: inline-size; /* its width sizes no column */ display: flex; align-items: center; gap: 14px; margin: 0 0 22px; }
-  .menu-logo img { width: clamp(56px, 7vw, 84px); height: auto; flex: none; transform: rotate(-8deg); }
-  #menu h1 { margin: 0; font: clamp(48px, min(8vw, 12vh), 92px)/0.9 var(--display); letter-spacing: 0.02em;
+  .menu-logo img { width: clamp(56px, calc(7 * var(--vw)), 84px); height: auto; flex: none; transform: rotate(-8deg); }
+  #menu h1 { margin: 0; font: clamp(48px, min(calc(8 * var(--vw)), calc(12 * var(--vh))), 92px)/0.9 var(--display); letter-spacing: 0.02em;
     color: var(--yellow); -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; transform: rotate(-3deg);
     transform-origin: left; text-shadow: 1px 1px 0 var(--ink), 2px 2px 0 var(--ink), 3px 3px 0 var(--ink),
       4px 4px 0 var(--ink), 5px 5px 0 var(--ink), 6px 6px 0 var(--ink), 7px 7px 0 var(--ink); }
@@ -502,7 +518,7 @@
   .menu-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
   #menu .menu-tabs button { padding: 8px 10px 6px; }
   /* The Video tab's window: the game canvas shows through a hole clipped out of #menu. */
-  .menu-window { aspect-ratio: 16 / 9; width: min(100%, 53.3vh); margin: 0 auto 8px; border: 3px solid var(--ink); box-shadow: 4px 4px 0 var(--ink);
+  .menu-window { aspect-ratio: 16 / 9; width: min(100%, calc(53.3 * var(--vh))); margin: 0 auto 8px; border: 3px solid var(--ink); box-shadow: 4px 4px 0 var(--ink);
     background: var(--paper-hi); position: relative; }
   .menu-window .hole { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
   .menu-window .hole.ready .note { display: none; }
@@ -514,7 +530,7 @@
   .menu-settings { padding-right: 8px; }
   /* The Weapons tab: a gallery frame of the gun last touched, and a row of look swatches per gun. */
   .menu-gun { margin: 0 0 8px; }
-  .menu-gun iframe { display: block; width: 100%; height: min(150px, 22vh); border: 3px solid var(--ink);
+  .menu-gun iframe { display: block; width: 100%; height: min(150px, calc(22 * var(--vh))); border: 3px solid var(--ink);
     box-shadow: 4px 4px 0 var(--ink); background: var(--paper-hi); box-sizing: border-box; margin-bottom: 4px; }
   .menu-looks > span:first-child { flex-basis: 150px; }
   /* Recordings: one row a demo (name, what and when, Play / Download / Delete). */
@@ -583,8 +599,8 @@
      notch's safe area; bigger touch targets on a coarse pointer. */
   @media (max-width: 960px), (max-height: 560px) {
     #menu { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; row-gap: 10px;
-      padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
-        max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+      padding: max(12px, var(--safe-t)) max(12px, var(--safe-r))
+        max(12px, var(--safe-b)) max(12px, var(--safe-l)); }
     .menu-logo, .menu-nav, .menu-note, .menu-panel { grid-column: 1; grid-row: auto; }
     #menu h1 { font-size: 40px; -webkit-text-stroke: 2px var(--ink); text-shadow: 1px 1px 0 var(--ink), 2px 2px 0 var(--ink),
       3px 3px 0 var(--ink), 4px 4px 0 var(--ink); }
@@ -595,7 +611,7 @@
     .menu-note { margin-top: 8px; }
     .menu-panel { --px: 16px; --pb: 18px; max-height: none; overflow: visible;
       box-shadow: 6px 6px 0 var(--ink); padding-top: 14px; }
-    .menu-foot { bottom: calc(-1 * max(12px, env(safe-area-inset-bottom))); }
+    .menu-foot { bottom: calc(-1 * max(12px, var(--safe-b))); }
     #menu .menu-nav button { white-space: nowrap; }
     .menu-panel > .menu-settings, .menu-panel > .menu-maps { min-height: 0; overflow: visible; }
     #menu h2 { font-size: 24px; margin-bottom: 10px; }
@@ -604,15 +620,16 @@
     .menu-row.check > span:first-child { flex: 1; }
     .menu-choice > span:first-child { flex-basis: 100%; }
     .menu-settings { padding-right: 0; }
-    .menu-window { width: min(100%, 40vh * 16 / 9); }
+    .menu-window { width: min(100%, calc(40 * var(--vh)) * 16 / 9); }
     .menu-maps { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
     .hud { font-size: 28px; }
     #banner { font-size: 32px; }
-    #roundpanel { min-width: 0; width: 90vw; top: 12%; padding: 6px 12px 10px; font-size: 13px; }
+    #roundpanel { min-width: 0; width: calc(90 * var(--vw)); top: 12%; padding: 6px 12px 10px; font-size: 13px; }
     #roundpanel h2 { font-size: 26px; margin: -6px -12px 6px; padding: 6px 12px 4px; }
     #roundpanel .score { font-size: 22px; }
   }
   @media (max-height: 560px) { .menu-foot { position: static; } } /* (a phone on its side: it hid half the panel) */
+  @media (max-width: 560px) { body.turned .menu-foot { position: static; } }
   @media (pointer: coarse) {
     #menu button { min-height: 44px; }
     #menu .menu-choice button, .menu-maps button, .menu-maps .menu-drop, .menu-tabs button { min-height: 40px; }

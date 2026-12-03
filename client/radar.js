@@ -13,6 +13,7 @@ import {
 } from '../shared/protocol.js';
 import { BOMB_DROPPED, BOMB_PLANTED } from '../shared/bomb.js';
 import { HS_IDLE } from '../shared/hostages.js';
+import { page } from './turn.js'; // the page's height (turned on a phone held upright)
 
 const RANGE = 4096; // world units across the radar at cl_radar_scale 1 (approx.)
 const SIZE = 0.27; // of the screen height at cl_hud_radar_scale 1 (approx.)
@@ -96,7 +97,7 @@ export class Radar {
       this.el.style.display = show ? 'block' : 'none';
       this.drawnAt = -Infinity;
     }
-    const css = show ? Math.max(120, Math.round(innerHeight * SIZE * this.cv.cl_hud_radar_scale.number)) : 0;
+    const css = show ? Math.max(120, Math.round(page.h * SIZE * this.cv.cl_hud_radar_scale.number)) : 0;
     if (css !== this.cssSize) {
       this.cssSize = css;
       document.documentElement.style.setProperty('--radar', `${css ? css + 10 : 0}px`); // #debug goes below it

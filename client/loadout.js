@@ -9,6 +9,7 @@ import {
   WEAPONS, WS_SLOTS, WS_ACTIVE, WS_GRENADES, GRENADE_IDS, NUM_SLOTS,
   SLOT_PRIMARY, SLOT_SECONDARY, SLOT_KNIFE, SLOT_TASER, SLOT_GRENADE, SLOT_C4,
 } from '../shared/weapons.js';
+import { rectToPage } from './turn.js';
 
 const ORDER = [SLOT_PRIMARY, SLOT_SECONDARY, SLOT_KNIFE, SLOT_TASER, SLOT_GRENADE, SLOT_C4]; // top to bottom
 const KEYS = ['1', '2', '3', '4', '5', '3']; // by slot: slot1-5 (the Zeus comes out with 3, as the knife)
@@ -16,6 +17,7 @@ const ROWS_MAX = NUM_SLOTS - 1 + GRENADE_IDS.length;
 export const FADE_MS = 3000;
 const EM = 20; // icon sizes in ems of 20 px (the kill feed's size), so the column's font size scales them
 const SLACK_X = 5, SLACK_Y = 16; // a tap this far off a row's icon still takes it (half the touch row's gap across)
+const BOX = {};
 
 // The console command that draws weapon `id` (slot1-6; the Zeus by slot6, as slot3 with
 // the knife out would).
@@ -91,8 +93,8 @@ export class LoadoutPanel {
     if (this.faded) return null;
     const rows = this.el.children;
     for (let r = 0; r < rows.length; r++) {
-      const b = rows[r].getBoundingClientRect();
-      if (x >= b.left - SLACK_X && x <= b.right + SLACK_X && y >= b.top - SLACK_Y && y <= b.bottom + SLACK_Y) {
+      const b = rectToPage(rows[r].getBoundingClientRect(), BOX); // (x, y) come in the page's coordinates
+      if (x >= b.left - SLACK_X && x <= b.left + b.width + SLACK_X && y >= b.top - SLACK_Y && y <= b.top + b.height + SLACK_Y) {
         return rows[r].className === 'lo on' ? null : rows[r].dataset.cmd;
       }
     }

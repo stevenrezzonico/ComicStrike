@@ -6,6 +6,7 @@
 // keys pick from (main routes them here while it is open).
 
 import { RADIO, RADIO_MENUS } from '../shared/protocol.js';
+import { page } from './turn.js'; // the page's width and height (turned on a phone held upright)
 
 export const BALLOON_MS = 2500, PING_MS = 3000;
 const BALLOONS = 6, PINGS = 4;
@@ -17,8 +18,8 @@ function toScreen(m, o, out) {
   const X = m[0] * x + m[4] * y + m[8] * z + m[12], Y = m[1] * x + m[5] * y + m[9] * z + m[13];
   const W = m[3] * x + m[7] * y + m[11] * z + m[15];
   if (W < 1) return false;
-  out[0] = (X / W * 0.5 + 0.5) * innerWidth;
-  out[1] = (0.5 - Y / W * 0.5) * innerHeight;
+  out[0] = (X / W * 0.5 + 0.5) * page.w;
+  out[1] = (0.5 - Y / W * 0.5) * page.h;
   return true;
 }
 

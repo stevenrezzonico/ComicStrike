@@ -20,6 +20,7 @@
 
 import { IN_FORWARD, IN_BACK, IN_MOVELEFT, IN_MOVERIGHT, IN_SPEED } from '../shared/constants.js';
 import { releaseOf } from '../shared/cvars.js';
+import { rectToPage } from './turn.js';
 
 export const STICK_RADIUS = 56; // px: a full pull
 export const STICK_DEAD = 0.3; // of the radius: no movement under it
@@ -177,6 +178,7 @@ export class TouchButtons {
 }
 
 const TAPPED = { look: false }; // a finger that tapped the HUD: it neither looks nor steers
+const BOX = {}; // the layer's box in the page's coordinates (client/turn.js)
 
 export class TouchControls {
   // root: the #touch layer (the stick's ring and knob; the buttons are made here);
@@ -243,7 +245,7 @@ export class TouchControls {
   }
 
   layout() {
-    const rect = this.root.getBoundingClientRect();
+    const rect = rectToPage(this.root.getBoundingClientRect(), BOX);
     this.left = rect.left;
     this.top = rect.top;
     const rects = this.buttons.layout(rect.width, rect.height, this.scale, this.options);

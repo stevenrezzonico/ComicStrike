@@ -93,6 +93,7 @@ import { VotePanel } from './votepanel.js';
 import { ConsoleWindow } from './console.js';
 import { Chat } from './chat.js';
 import { TouchControls, altLabel } from './touch.js';
+import { PORTRAIT, setTurned } from './turn.js';
 import { Gamepads } from './gamepad.js';
 import { takeHandoff } from './handoff.js';
 import { PreviewEditor } from './previewedit.js';
@@ -2726,7 +2727,7 @@ async function playDemo(name, bytes) {
 }
 // Settings' Recordings tab.
 menu.onDemoList = () => listDemos();
-menu.onDemoPlay = (name) => playback(['playback', name], { print: (s) => (menu.demoError = s) });
+menu.onDemoPlay = (name) => (input.landscape(), playback(['playback', name], { print: (s) => (menu.demoError = s) }));
 menu.onDemoDownload = (name) => loadDemo(name).then((b) => b && downloadDemo(name, b));
 menu.onDemoDelete = (name) => deleteDemo(name).then(() => (demoList = demoList.filter((n) => n !== name)));
 menu.onDemoFile = (file) => {
@@ -2899,6 +2900,16 @@ function updateOverlay() {
   syncPracticePause();
 }
 input.onLockChange = updateOverlay;
+// A phone or tablet held upright plays turned on its side (client/turn.js), in a game only
+// (the start menu has a layout of its own for it); the fingers down then belong to the other
+// frame, and the touch layer is laid out again.
+function updateTurn() {
+  if (!setTurned(!!PORTRAIT && PORTRAIT.matches && playing && !preview)) return;
+  input.dropTouches();
+  touch.reset();
+  touch.layout();
+}
+if (PORTRAIT) PORTRAIT.addEventListener('change', updateTurn);
 // Touch controls (client/touch.js) under the soft lock: the stick, and buttons that run
 // commands as a key named 'touch' would (held bits release with it).
 const touch = new TouchControls(document.getElementById('touch'), input, (cmd) => con.exec(cmd, { key: 'touch' }));
@@ -2959,7 +2970,8 @@ conWin.onToggle = (open) => {
 document.addEventListener('pointerlockchange', updateOverlay);
 document.addEventListener('pointerdown', () => sounds.resume()); // audio may only start after a user gesture
 
-menu.onPlay = (team) => run(() => startOnline(team)); // the room picked in the Play panel
+// The taps that start or resume a game ask for landscape (Input.landscape: fullscreen needs a tap).
+menu.onPlay = (team) => (input.landscape(), run(() => startOnline(team))); // the room picked in the Play panel
 menu.onMapFile = (file) => addOwnMap(file);
 menu.onRoom = (code) => { // a listed room picked in the Play panel, '' back to the list
   if (starting || playing) return; // (a join on its way joined that room: its rcon and map changes go with it)
@@ -2967,8 +2979,11 @@ menu.onRoom = (code) => { // a listed room picked in the Play panel, '' back to 
   menu.fetchServer();
 };
 menu.room = roomCode;
-menu.onPractice = (map, team, opts) => run(() => startPractice(map, team, opts));
-menu.onResume = () => input.lock().catch(() => {}).finally(updateOverlay); // already soft-locked: the menu still goes
+menu.onPractice = (map, team, opts) => (input.landscape(), run(() => startPractice(map, team, opts)));
+menu.onResume = () => { // already soft-locked: the menu still goes
+  input.landscape();
+  input.lock().catch(() => {}).finally(updateOverlay);
+};
 menu.onLeave = () => leaveGame();
 menu.onTeam = (team) => {
   con.exec(`jointeam ${team}`);
@@ -3153,6 +3168,7 @@ function enterGame() {
   if (glLost) return closeConnections();
   playing = true;
   backdrop = false;
+  updateTurn();
   // Where it settled last time on this window size (else full), judged after the first seconds.
   const settled = dynresMemory()[screenKey()];
   dynres.reset(performance.now(), 2000, Array.isArray(settled) ? (+settled[0] || dynres.most) / dynres.most : 1,
@@ -3179,6 +3195,7 @@ function leaveGame(message = '') {
   resetSession();
   input.unlock();
   input.leaveFullscreen();
+  updateTurn();
   menu.showStart(message);
 }
 

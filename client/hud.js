@@ -13,6 +13,7 @@ import { WEAPONS } from '../shared/weapons.js';
 import { BOMB_PLANTED } from '../shared/bomb.js';
 import { TICK_RATE } from '../shared/constants.js';
 import { ARMS_RACE } from '../shared/progression.js';
+import { deltaToPage } from './turn.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -424,7 +425,9 @@ export class Hud {
   pointAt(x, y) {
     const r = this.wheel.getBoundingClientRect();
     if (!r.width) return;
-    const scale = r.width / (WHEEL * 2), dx = (x - r.left - r.width / 2) / scale, dy = (y - r.top - r.height / 2) / scale;
+    const scale = r.width / (WHEEL * 2);
+    // The pointer's offset from the middle, in the page's directions (turned on a phone held upright).
+    const [dx, dy] = deltaToPage((x - r.left - r.width / 2) / scale, (y - r.top - r.height / 2) / scale, D);
     let k = -1;
     if (dx * dx + dy * dy > (R_IN - 8) * (R_IN - 8) && this.sectors.length) {
       const step = 360 / this.sectors.length, a = Math.atan2(dy, dx) * 180 / Math.PI + 90 + step / 2;
@@ -521,6 +524,7 @@ export class Hud {
 }
 
 const WHEEL = 300; // view box half size
+const D = [0, 0]; // the pointer's offset from the wheel's middle
 const R_OUT = 286, R_IN = 118; // ring radii
 const GAP = 1.2; // degrees between sectors
 const ICON_H = 24; // a weapon's silhouette in a sector, at most this tall
