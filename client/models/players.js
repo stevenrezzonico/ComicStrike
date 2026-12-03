@@ -10,7 +10,7 @@
 // depth (14), his headset's cups reach 0.37 past the head box's sides, as helmets do over its
 // top. The gun in hand is drawn separately (client/models/guns.js).
 
-import { MeshBuilder, FINISH, finish, shade } from '../gl/meshkit.js';
+import { MeshBuilder, FINISH, finish, shade, sweepRing } from '../gl/meshkit.js';
 import { PLAYER_SKELETON as S } from '../anim/skeleton.js';
 import { fingerJoints, segment } from './handshape.js';
 
@@ -43,9 +43,10 @@ const T_LOOK = {
 // pouches and a drop-leg holster, knee and elbow pads, a black balaclava, goggles and a
 // headset; a high-cut helmet over them only with ANIM_HELMET, else a watch cap.
 // (client/models/arms.js takes jacket and gloves for the first-person sleeves.)
+// (the vest's red is a 255th over 0.13: at 0.13 its ink id was the sleeves', and the print drew no line between them)
 const CT_LOOK = {
   head: BLACK, jacket: [0.23, 0.27, 0.36], shirt: [0.23, 0.27, 0.36], pants: [0.24, 0.28, 0.37],
-  gloves: BLACK, boots: BLACK, belt: [0.15, 0.15, 0.16], vest: [0.13, 0.14, 0.17], pads: [0.14, 0.15, 0.17],
+  gloves: BLACK, boots: BLACK, belt: [0.15, 0.15, 0.16], vest: [0.1335, 0.14, 0.17], pads: [0.14, 0.15, 0.17],
   helmet: [0.2, 0.23, 0.22], cap: [0.15, 0.15, 0.17], torso: [0.19, 0.22, 0.3], pouch: [0.19, 0.2, 0.24],
   holster: [0.1, 0.1, 0.11], cups: [0.17, 0.19, 0.16], rail: [0.11, 0.11, 0.12],
   lens: finish([0.42, 0.6, 0.74], FINISH.METAL), mags: finish([0.24, 0.24, 0.26], FINISH.METAL),
@@ -103,6 +104,90 @@ const DELTOID = (q) => {
 const TAIL = chain(2, [[58.5, 'spine_3'], [63.5, 'head_0']]);
 const LEG = chain(2, [[2.5, 'ankle_L'], [5.5, 'leg_lower_L'], [18, 'leg_lower_L'], [22, 'leg_upper_L'],
   [33, 'leg_upper_L'], [38, 'pelvis']]);
+
+// The left arm's and leg's tubes (MeshBuilder.sweep's sections; the leg's sides are counted
+// from its outside round by the front, the arm's from its back, the elbow's outside, over the top): the seams and folds on them are laid on their corners.
+const ARM_TUBE = [{ at: [0, SY, SZ], a: 2.5, b: 2.2 }, // (its round end centered on the joint: a ball in any turn)
+  { at: [0.2, SY + 5.5, SZ], a: 2.55, b: 2.3 },
+  { at: [0.1, SY + 9.5, SZ], a: 2.15, b: 2.05 }, { at: [0, EY, SZ], a: 1.95, b: 2.0 }, { at: [0, EY + 2.8, SZ], a: 2.1, b: 2.25 },
+  { at: [0, EY + 6.5, SZ], a: 1.8, b: 1.8 }, { at: [0, HY - 2.2, SZ], a: 1.5, b: 1.4 }];
+const [, LY] = bind('leg_upper_L'), LEG_UP = [1, 0, 0];
+export const MARK = 0.7; // a ridge's shade of its cloth
+const LEG_TUBE = [{ at: [0, LY, 37.5], a: 4.3, b: 4.6 }, { at: [0.2, LY + 0.1, 31], a: 4.0, b: 4.3 },
+  { at: [0.25, LY, 25], a: 3.4, b: 3.6 }, { at: [0.35, LY, 20], a: 2.85, b: 3.0 }, { at: [-0.25, LY, 16.5], a: 2.95, b: 3.15 },
+  { at: [-0.1, LY, 11], a: 2.45, b: 2.55 }, { at: [0, LY, 4.5], a: 2.1, b: 2.15 }];
+
+// Seams and folds are lines, and the ink draws a line wherever two ink ids meet (an id comes from
+// a triangle's color): so the cloth of a tube is painted in zones a 255th or two of a color apart, which
+// the eye cannot tell and the ids can, and their borders print as seams and folds: one ink line
+// at any distance and render scale, on the cloth itself however a joint bends, with no triangle
+// added. A border must close a zone, so such a line runs the tube's whole length or from one seam
+// to another.
+// The steps (in 255ths of red, green, blue) are chosen so that no zone's id is another color's on
+// any of the three figures: an id is a color's (7 r + 13 g + 29 b) mod 127, and two parts that
+// share one have no line between them (a test keeps it so when a look's colors change).
+export const ZONE_STEPS = { pants: [[0, 1, 0], [0, 0, 2], [0, 1, 1]], jacket: [[0, 0, 2], [0, 2, 0], [2, 0, 0]] };
+const zones = (c, steps) => [c, ...steps.map((d) => c.map((v, k) => v + d[k] / 255))];
+// A tube's middle where its path's coordinate `axis` is v.
+function centerOf(tube, axis, v) {
+  let i = 0;
+  const up = tube.at(-1).at[axis] > tube[0].at[axis] ? 1 : -1;
+  while (i + 2 < tube.length && (tube[i + 1].at[axis] - v) * up < 0) i++;
+  const p = tube[i].at, q = tube[i + 1].at, t = Math.min(1, Math.max(0, (v - p[axis]) / (q[axis] - p[axis])));
+  return [0, 1, 2].map((k) => p[k] + (q[k] - p[k]) * t);
+}
+
+// What touches a zone in the same cloth is painted to match it, or the print would draw the line
+// where the two pass through each other: the hips and the hems with the legs, the shoulders'
+// caps with the sleeves.
+// The trousers at a point, their cloth's middle there at x = cx(z): the front; behind, the seat,
+// the thigh and the calf. Its borders: an outseam and an inseam, a fold under the seat and one
+// behind the knee (where the CT's knee strap lies).
+const trousers = (L, cx) => {
+  const Z = zones(L.pants, ZONE_STEPS.pants);
+  return (q) => (q[0] > cx(q[2]) ? Z[0] : q[2] > LEG_TUBE[1].at[2] ? Z[1] : q[2] > LEG_TUBE[3].at[2] ? Z[2] : Z[3]);
+};
+const legMiddle = (z) => centerOf(LEG_TUBE, 2, z)[0];
+// The jacket or shirt at a point: the sleeve in two pieces from under the shoulder's cap down,
+// with seams down the back of the arm, over the elbow, and under it; `halves`: the body and the
+// sleeves of each side their own (the hostage's shirt: it buttons down the front, a seam down
+// the middle of its back).
+const jacket = (L, halves) => {
+  const Z = zones(L.jacket, ZONE_STEPS.jacket);
+  return (q) => {
+    const y = Math.abs(q[1]), side = halves && q[1] < 0 ? 1 : 0;
+    return Z[y > SY + 5.5 && q[0] < centerOf(ARM_TUBE, 1, y)[0] && q[2] < SZ ? 2 + side : side];
+  };
+};
+
+// A fold that ends in the cloth cannot be a zone's border: it is a low ridge through corners of
+// the tube's rings, `path` [[ring, side], ...], `half` wide each way and `proud` of the cloth,
+// thinning to its ends, in another shade than the cloth (MARK), so the ink outlines it. Only on
+// the tube's corners does it stay on the cloth when a joint bends: the tube's face between two
+// rings follows its corners, a point laid on it its own place between the bones (half way up a
+// face behind the knee, a unit off the cloth when the knee is bent). Narrow, so its two outlines
+// are one line: past ~150 units at render scale 1 it is under a pixel and prints as dashes.
+function ridge(m, tube, up, seg, path, half, proud) {
+  const P = path.map(([i, k]) => {
+    const p = sweepRing(tube, i, seg, up).pts[(k + seg) % seg], c = tube[i].at;
+    const l = Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]);
+    return { p, n: [0, 1, 2].map((j) => (p[j] - c[j]) / l) };
+  });
+  const rings = P.map(({ p, n }, j) => {
+    const a = P[Math.max(0, j - 1)].p, b = P[Math.min(P.length - 1, j + 1)].p, t = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const s = [n[1] * t[2] - n[2] * t[1], n[2] * t[0] - n[0] * t[2], n[0] * t[1] - n[1] * t[0]], sl = Math.hypot(...s);
+    const thin = j === 0 || j === P.length - 1 ? 0.25 : 1, w = half * thin / sl;
+    // (the sides a little under the cloth: beside a corner of the tube they would stand off its faces)
+    return [[0, 1, 2].map((q) => p[q] + s[q] * w - n[q] * 0.05), [0, 1, 2].map((q) => p[q] + n[q] * proud * thin),
+      [0, 1, 2].map((q) => p[q] - s[q] * w - n[q] * 0.05)];
+  });
+  m.open();
+  for (let j = 0; j + 1 < rings.length; j++) {
+    const [l0, t0, r0] = rings[j], [l1, t1, r1] = rings[j + 1];
+    m.quad(l0, t0, t1, l1).quad(t0, r0, r1, t1);
+  }
+  return m.close();
+}
 
 // The head's profile (radius, height), turned about z at x 1; the far version's coarser.
 const HEAD_PROFILE = [[0, 59.4], [2.6, 59.9], [3.4, 60.6], [3.85, 61.6], [4.15, 62.6], [4.25, 63.6], [4.25, 64.6], [4.2, 65.6],
@@ -330,8 +415,10 @@ export function buildPlayer(team, helmet = false, level = LOD_NEAR) {
   const sg = (n) => (coarse ? Math.max(4, Math.round(n * 0.4)) : n); // segments
 
   // Torso: the trousers' hips, the jacket from the belt up, blended up the spine.
-  b.skin(TORSO).color(L.pants).sweep(torsoAt(0, 0, 3), sg(16), [1, 0, 0]);
-  b.color(L.torso || L.jacket).sweep(torsoAt(-0.05, 2), sg(16), [1, 0, 0]);
+  if (fine) b.paint(trousers(L, (z) => torsoSection(z).at[0]));
+  b.skin(TORSO).color(L.pants).sweep(torsoAt(0, 0, 3), sg(16), [1, 0, 0]).paint();
+  if (fine && team === 'H') b.paint(jacket(L, true));
+  b.color(L.torso || L.jacket).sweep(torsoAt(-0.05, 2), sg(16), [1, 0, 0]).paint();
   b.color(L.belt).sweep([{ at: [-0.15, 0, 39.2], a: 7.0, b: 4.75, n: 3 }, { at: [-0.05, 0, 40.6], a: 6.75, b: 4.55, n: 3 }], sg(16),
     [1, 0, 0], 'flat');
   if (fine) {
@@ -418,11 +505,8 @@ export function buildPlayer(team, helmet = false, level = LOD_NEAR) {
       { at: [0.15, sy - 0.4, sz + 0.15], a: 2.8, b: 2.2 }, { at: [0.2, sy + 1.6, sz + 0.15], a: 2.85, b: 2.25 },
       { at: [0.2, sy + 3.8, sz + 0.1], a: 2.65, b: 2.25 }, { at: [0.2, sy + 5.8, sz], a: 2.3, b: 2.1 }];
     m.color(L.jacket);
-    if (fine) m.skin(DELTOID).sweep(cap, 12); // (the far version: the arm's round end alone; a cap of 5 sides stood up as a spike)
-    m.skin(ARM).sweep([{ at: [0, sy, sz], a: 2.5, b: 2.2 }, // (its round end centered on the joint: a ball in any turn)
-      { at: [0.2, sy + 5.5, sz], a: 2.55, b: 2.3 },
-      { at: [0.1, sy + 9.5, sz], a: 2.15, b: 2.05 }, { at: [0, ey, sz], a: 1.95, b: 2.0 }, { at: [0, ey + 2.8, sz], a: 2.1, b: 2.25 },
-      { at: [0, ey + 6.5, sz], a: 1.8, b: 1.8 }, { at: [0, hy - 2.2, sz], a: 1.5, b: 1.4 }], sg(12));
+    if (fine) m.paint(jacket(L, team === 'H')).skin(DELTOID).sweep(cap, 12); // (the far version: the arm's round end alone; a cap of 5 sides stood up as a spike)
+    m.skin(ARM).sweep(ARM_TUBE, sg(12)).paint();
     if (fine) {
       m.color(shade(L.jacket, team === 'H' ? 1.08 : 1.18)).push().translate(0, hy - 3.2, sz).rotate(0, 0, -90)
         .lathe([[1.62, 0], [1.8, 0.3], [1.8, 1.0], [1.6, 1.3]], 12).pop(); // sleeve end
@@ -467,9 +551,10 @@ export function buildPlayer(team, helmet = false, level = LOD_NEAR) {
     // swelling behind the shin under it, a narrow ankle.
     const shoe = team === 'H'; // the hostage's low shoes; the others' boots lace up the shin
     const [, ly] = bind('leg_upper_L');
-    m.skin(LEG).color(L.pants).sweep([{ at: [0, ly, 37.5], a: 4.3, b: 4.6 }, { at: [0.2, ly + 0.1, 31], a: 4.0, b: 4.3 },
-      { at: [0.25, ly, 25], a: 3.4, b: 3.6 }, { at: [0.35, ly, 20], a: 2.85, b: 3.0 }, { at: [-0.25, ly, 16.5], a: 2.95, b: 3.15 },
-      { at: [-0.1, ly, 11], a: 2.45, b: 2.55 }, { at: [0, ly, 4.5], a: 2.1, b: 2.15 }], sg(12), [1, 0, 0]);
+    if (fine) m.paint(trousers(L, legMiddle));
+    m.skin(LEG).color(L.pants).sweep(LEG_TUBE, sg(12), LEG_UP).paint();
+    // (a fold across the top of the thigh from the crotch: it ends in the cloth, so it is a ridge)
+    if (close) ridge(m.color(shade(L.pants, MARK)), LEG_TUBE, LEG_UP, 12, [3, 4, 5, 6].map((k) => [1, k]), 0.16, 0.1);
     if (fine) {
       if (team === 'T') m.color(shade(L.pants, 0.88)).rbox(3.6, 1.5, 4.2, 0.6, 0.1, ly + 3.75, 27, 1); // cargo pocket
       if (L.pads) m.color(L.pads).rbox(1.5, 3.8, 3.9, 0.7, 2.95, ly, 20, 1); // knee pad
@@ -489,7 +574,8 @@ export function buildPlayer(team, helmet = false, level = LOD_NEAR) {
     // skin), laced up a darker tongue, the T's trousers bloused over its top; the hostage's
     // trousers down over low shoes instead.
     if (shoe) {
-      m.color(L.pants).push().translate(0, ly, 0).lathe([[2.5, 2.8], [2.45, 3.6], [2.25, 5.4]], sg(12)).pop(); // the hem
+      if (fine) m.paint(trousers(L, legMiddle));
+      m.color(L.pants).push().translate(0, ly, 0).lathe([[2.5, 2.8], [2.45, 3.6], [2.25, 5.4]], sg(12)).pop().paint(); // the hem
     } else {
       m.color(L.boots).push().translate(0.1, ly, 0).lathe([[2.25, 3], [2.6, 8.4], [2.75, 8.8]], sg(12)).pop();
       if (fine) {
@@ -498,7 +584,7 @@ export function buildPlayer(team, helmet = false, level = LOD_NEAR) {
         for (const z of [4.7, 6.1, 7.5]) m.box(0.15, 1.8, 0.22, 2.7, ly, z); // laces across it
         m.bevel(0.3);
       }
-      if (team === 'T') m.color(L.pants).push().translate(-0.05, ly, 0).lathe([[2.75, 7.6], [3.1, 8.6], [2.75, 9.8]], sg(12)).pop();
+      if (team === 'T') m.paint(fine ? trousers(L, legMiddle) : null).color(L.pants).push().translate(-0.05, ly, 0).lathe([[2.75, 7.6], [3.1, 8.6], [2.75, 9.8]], sg(12)).pop().paint();
     }
     m.skin();
     // The foot: a tube from the heel to a rounded toe, high over the instep, low and wide at

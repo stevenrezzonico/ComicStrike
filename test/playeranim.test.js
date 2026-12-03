@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { buildPlayer, HOLD_RIFLE, HOLD_PISTOL, HOLD_KNIFE, HOLD_C4, HOLD_TIED, LOD_NEAR, LOD_MID, LOD_FAR } from '../client/models/players.js';
+import { buildPlayer, HOLD_RIFLE, HOLD_PISTOL, HOLD_KNIFE, HOLD_C4, HOLD_TIED, LOD_NEAR, LOD_MID, LOD_FAR, LOOKS, MARK, ZONE_STEPS } from '../client/models/players.js';
 import { PlayerAnimator, holdOf, gunInHand, primeAnimator, PALM } from '../client/anim/playeranim.js';
-import { PLAYER_SKELETON as S } from '../client/anim/skeleton.js';
+import { PLAYER_SKELETON as S, Pose } from '../client/anim/skeleton.js';
 import { PlayerModels } from '../client/gl/playermodels.js';
 
 const PLAYER_BIND_X = (name) => S.bind[S.bone(name) * 3]; // a bone's x at the bind pose
-import { MESH_STRIDE } from '../client/gl/meshkit.js';
+import { MESH_STRIDE, shade } from '../client/gl/meshkit.js';
 import { BOX_DATA, BOX_STRIDE, HITGROUP_HEAD } from '../shared/hitgroups.js';
 import { WEAPON_ID, WEAPONS } from '../shared/weapons.js';
 import { ANIM_PLANT, ANIM_RELOAD } from '../shared/protocol.js';
@@ -65,6 +65,78 @@ Deno.test('player models: every head (near and far) fits the head hit box; helme
       }
       assert.ok(n > 100, `${team}: head vertices ${n}`);
     }
+  }
+});
+
+// Seams and folds are borders between zones of a cloth, painted a 255th or two of a color apart: the
+// ink's ids differ there, so the print draws the line, and no triangle is added.
+Deno.test('player models: the trousers and the sleeves are painted in zones on the near and middle meshes; one fold is a ridge that stays on the cloth', () => {
+  const key = (c) => [0, 1, 2].map((k) => Math.round(Math.min(1, c[k]) * 255)).join();
+  const step = (c, d) => c.map((v, k) => v + d[k] / 255);
+  const idOf = (k) => ((r, g, b) => (r * 7 + g * 13 + b * 29) % 127)(...k.split(',').map(Number)); // (SKINNED_VS, less the draw's share)
+  const counts = (m) => {
+    const u8 = new Uint8Array(m.data), n = new Map();
+    for (let o = 0; o < u8.length; o += MESH_STRIDE) {
+      const k = [u8[o + 16], u8[o + 17], u8[o + 18]].join();
+      n.set(k, (n.get(k) || 0) + 1);
+    }
+    return Object.assign((c) => n.get(key(c)) || 0, { keys: [...n.keys()] });
+  };
+  for (const team of ['T', 'CT', 'H']) {
+    const { pants, jacket } = LOOKS[team], P = ZONE_STEPS.pants.map((d) => step(pants, d)), J = ZONE_STEPS.jacket.map((d) => step(jacket, d));
+    for (const level of [LOD_NEAR, LOD_MID]) {
+      const n = counts(buildPlayer(team, false, level));
+      // the front; behind: the seat, the thigh, the calf
+      for (const c of [pants, ...P]) assert.ok(n(c) > 100, `${team} ${level}: a zone of the trousers`);
+      // the sleeves' back pieces; the hostage's shirt in two halves, each with its sleeve's
+      for (const c of team === 'H' ? [jacket, ...J] : [jacket, J[1]]) assert.ok(n(c) > 50, `${team} ${level}: a zone of the jacket`);
+      if (team !== 'H') assert.equal(n(J[0]) + n(J[2]), 0, `${team}: one body, two sleeves`);
+      // A cloth or a zone of it that shared its ink id with another color would have no line
+      // against that part (the CT's sleeves and his vest did).
+      for (const z of [pants, jacket, ...P, ...J].map(key)) {
+        for (const k of n.keys) assert.ok(k === z || idOf(k) !== idOf(z), `${team} ${level}: the colors ${z} and ${k} share an ink id`);
+      }
+    }
+    const far = counts(buildPlayer(team, false, LOD_FAR));
+    for (const c of [...ZONE_STEPS.pants.map((d) => step(pants, d)), ...ZONE_STEPS.jacket.map((d) => step(jacket, d))]) assert.equal(far(c), 0, `${team}: no zones on the far mesh`);
+  }
+
+  // The fold across the top of the thigh ends in the cloth, so it is a ridge, on the near mesh
+  // only: laid through corners of the leg's tube and skinned like it, it moves with them when
+  // the joints bend (anywhere else on the tube it would leave the cloth).
+  const pose = new Pose(S).reset();
+  for (const [name, pitch, yaw, roll] of [['leg_upper_L', -80, 0, 0], ['leg_upper_R', -80, 0, 0], ['leg_lower_L', 110, 0, 0],
+    ['leg_lower_R', 110, 0, 0], ['spine_1', 30, 0, 0]]) pose.turn(S.bone(name), pitch, yaw, roll);
+  const M = pose.solve().skinMatrices();
+  const apart = (a, b) => Math.hypot(...[0, 1, 2].map((k) => pose.wpos[S.bone(a) * 3 + k] - pose.wpos[S.bone(b) * 3 + k]));
+  assert.ok(apart('leg_upper_L', 'ankle_L') < 24, 'the knees are bent'); // (34 straight)
+  for (const team of ['T', 'CT', 'H']) {
+    const m = buildPlayer(team), u8 = new Uint8Array(m.data);
+    const at = (v) => { // [the vertex at rest, posed: its two bones' places blended]
+      const o = v * MESH_STRIDE, p = [m.positions[v * 3], m.positions[v * 3 + 1], m.positions[v * 3 + 2]], w = u8[o + 21] / 255, q = [0, 0, 0];
+      for (const [b, share] of [[u8[o + 15], 1 - w], [u8[o + 20], w]]) {
+        for (let j = 0; j < 3; j++) q[j] += share * (M[b * 16 + j] * p[0] + M[b * 16 + 4 + j] * p[1] + M[b * 16 + 8 + j] * p[2] + M[b * 16 + 12 + j]);
+      }
+      return [p, q];
+    };
+    const cloth = LOOKS[team].pants, clothKey = key(cloth), markKey = key(shade(cloth, MARK)), C = [], marks = [];
+    for (let v = 0; v < m.count; v++) {
+      const k = [u8[v * MESH_STRIDE + 16], u8[v * MESH_STRIDE + 17], u8[v * MESH_STRIDE + 18]].join();
+      if (k === clothKey) C.push(at(v));
+      else if (k === markKey) marks.push(at(v));
+    }
+    assert.ok(marks.length >= 60, `${team}: ${marks.length} corners of ridges`);
+    for (const [p, q] of marks) {
+      let rest = Infinity, corner = null;
+      for (const c of C) {
+        const d = Math.hypot(p[0] - c[0][0], p[1] - c[0][1], p[2] - c[0][2]);
+        if (d < rest) rest = d, corner = c;
+      }
+      const bent = Math.hypot(q[0] - corner[1][0], q[1] - corner[1][1], q[2] - corner[1][2]);
+      assert.ok(rest < 0.2, `${team}: a ridge ${rest.toFixed(2)} from the nearest corner of its cloth`);
+      assert.ok(bent < 0.3, `${team}: a ridge ${bent.toFixed(2)} from its corner with the joints bent`);
+    }
+    assert.equal(counts(buildPlayer(team, false, LOD_MID))(shade(cloth, MARK)), 0, 'no ridge on the middle mesh');
   }
 });
 

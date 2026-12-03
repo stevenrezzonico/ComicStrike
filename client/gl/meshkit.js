@@ -60,6 +60,7 @@ export class MeshBuilder {
     this.weights = [];
     this.skinFn = null;
     this.warpFn = null;
+    this.paintFn = null;
     this.groups = []; // per triangle: the primitive it belongs to
     this.creases = []; // per triangle: cos of its crease angle
     this.hards = []; // per triangle: 1 = a flat face that keeps its normal (bevels bend to it)
@@ -129,6 +130,14 @@ export class MeshBuilder {
   // smoothed normals follow the warped surface; null: none.
   warp(fn = null) {
     this.warpFn = fn;
+    return this;
+  }
+
+  // Coloring by position for the next triangles: fn([x, y, z]) (a triangle's middle, builder
+  // space) -> [r, g, b], or nothing for color()'s; null: none. A triangle is one color, so its
+  // ink id is one: zones of a surface in colors the eye cannot tell apart print a line between.
+  paint(fn = null) {
+    this.paintFn = fn;
     return this;
   }
 
@@ -212,10 +221,11 @@ export class MeshBuilder {
     const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
     const l = Math.hypot(nx, ny, nz);
     if (l < 1e-9) return this; // degenerate: nothing to see
+    const rgb = (this.paintFn && this.paintFn([0, 1, 2].map((k) => (p[0][k] + p[1][k] + p[2][k]) / 3))) || this.rgb;
     for (const q of p) {
       this.pos.push(q[0], q[1], q[2]);
       this.nrm.push(nx / l, ny / l, nz / l);
-      this.col.push(...this.rgb);
+      this.col.push(rgb[0], rgb[1], rgb[2]);
       this.fins.push(this.fin);
       if (this.skinFn) {
         let [a, b, w] = this.skinFn(q);
@@ -424,29 +434,12 @@ export class MeshBuilder {
   // dome, else flat caps. Torsos, limbs.
   sweep(sections, seg = 12, up = [0, 0, 1], ends = 'round') {
     const last = sections.length - 1;
-    const sub = (p, q) => [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
-    const unit = (v) => {
-      const l = Math.hypot(v[0], v[1], v[2]) || 1;
-      return [v[0] / l, v[1] / l, v[2] / l];
-    };
-    const ringAt = (s, i, shift = 0, shrink = 1) => {
-      const t = unit(sub(sections[Math.min(last, i + 1)].at, sections[Math.max(0, i - 1)].at));
-      const d = up[0] * t[0] + up[1] * t[1] + up[2] * t[2];
-      const e2 = unit([up[0] - t[0] * d, up[1] - t[1] * d, up[2] - t[2] * d]);
-      const e1 = [e2[1] * t[2] - e2[2] * t[1], e2[2] * t[0] - e2[0] * t[2], e2[0] * t[1] - e2[1] * t[0]]; // e1 x e2 = t
-      const e = 2 / (s.n || 2), out = [];
-      for (let k = 0; k < seg; k++) {
-        const th = 2 * Math.PI * k / seg, c = Math.cos(th), sn = Math.sin(th);
-        const x = Math.sign(c) * Math.abs(c) ** e * s.a * shrink, y = Math.sign(sn) * Math.abs(sn) ** e * s.b * shrink;
-        out.push([0, 1, 2].map((j) => s.at[j] + t[j] * shift + e1[j] * x + e2[j] * y));
-      }
-      return { pts: out, t };
-    };
-    const rings = sections.map((s, i) => ringAt(s, i));
+    const ringAt = (i, shift = 0, shrink = 1) => sweepRing(sections, i, seg, up, shift, shrink);
+    const rings = sections.map((_s, i) => ringAt(i));
     if (ends === 'round') { // two shrinking rings past each end
       const dome = (i, sign) => [1, 2].map((k) => {
         const s = sections[i], ph = k / 3 * Math.PI / 2, depth = Math.min(s.a, s.b) * 0.9;
-        return ringAt(s, i, sign * depth * Math.sin(ph), Math.cos(ph));
+        return ringAt(i, sign * depth * Math.sin(ph), Math.cos(ph));
       });
       rings.unshift(...dome(0, -1).reverse());
       rings.push(...dome(last, 1));
@@ -663,4 +656,27 @@ function triangulate(pts, [nx, ny, nz]) {
   }
   if (idx.length === 3) out.push(idx[0], idx[1], idx[2]);
   return out;
+}
+
+// Ring i of a sweep's tube (see MeshBuilder.sweep): its `seg` corners, pts, and the path's
+// direction there, t; `shift` moves it along the path and `shrink` scales it (the round ends).
+// What lies on a tube (a seam, a strap's buckle) is placed from it.
+export function sweepRing(sections, i, seg = 12, up = [0, 0, 1], shift = 0, shrink = 1) {
+  const last = sections.length - 1, s = sections[i];
+  const sub = (p, q) => [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
+  const unit = (v) => {
+    const l = Math.hypot(v[0], v[1], v[2]) || 1;
+    return [v[0] / l, v[1] / l, v[2] / l];
+  };
+  const t = unit(sub(sections[Math.min(last, i + 1)].at, sections[Math.max(0, i - 1)].at));
+  const d = up[0] * t[0] + up[1] * t[1] + up[2] * t[2];
+  const e2 = unit([up[0] - t[0] * d, up[1] - t[1] * d, up[2] - t[2] * d]);
+  const e1 = [e2[1] * t[2] - e2[2] * t[1], e2[2] * t[0] - e2[0] * t[2], e2[0] * t[1] - e2[1] * t[0]]; // e1 x e2 = t
+  const e = 2 / (s.n || 2), out = [];
+  for (let k = 0; k < seg; k++) {
+    const th = 2 * Math.PI * k / seg, c = Math.cos(th), sn = Math.sin(th);
+    const x = Math.sign(c) * Math.abs(c) ** e * s.a * shrink, y = Math.sign(sn) * Math.abs(sn) ** e * s.b * shrink;
+    out.push([0, 1, 2].map((j) => s.at[j] + t[j] * shift + e1[j] * x + e2[j] * y));
+  }
+  return { pts: out, t };
 }

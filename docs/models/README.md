@@ -276,7 +276,7 @@ character. Built in `carrier()`, `headGear()` and a few marked lines of `buildPl
 - **Middle mesh.** Everything but the magazines' tops and the back plate's two webbing rows and drag
   handle, which are a pixel or two at its distance.
   - The antenna, the knee straps, the microphone, the rails and the mount were near-only at first.
-    The same game view at about 240 units, shot with the near and with the middle meshes
+    The same game view at about 240 units (by coordinates: see Phase 4, Distances), shot with the near and with the middle meshes
     (`r_lod_near 100000` and `0`), showed the antenna appear as a line, so they went onto the middle
     mesh too (about 200 triangles).
 - **Far mesh.** The plain vest as before, a black band with a lens for the goggles, the helmet's
@@ -311,7 +311,7 @@ and back, crouched, the rifle aiming 60 degrees up and down from the side and do
 and the top (the rifle lies in front of the pouches, not through them), the pistol level and up
 from the side and down from three-quarter, the C4 from three-quarter and the side, running with the
 knife, running from behind. In a game on de_dust2: bare-headed CTs 150 and 300 units off, helmeted
-ones (a casual practice) 240 units off with the near and with the middle meshes, no errors in the
+ones (a casual practice) 240 units off (by coordinates: see Phase 4, Distances) with the near and with the middle meshes, no errors in the
 console. Not looked at: a death, a carried hostage on a CT, the first-person view (its sleeves take
 the same two colors as before).
 
@@ -358,7 +358,8 @@ looked into (the far mesh's 4-sided straps could serve the middle mesh if it mat
 The mesh switches, in a casual practice on de_dust2 with the bots in a row, each view shot with
 both meshes:
 
-- **240 units** (near and middle), from the front and from behind: no difference seen.
+- **240 units** (near and middle), from the front and from behind: no difference seen. (Measured in
+  Phase 4: the view from behind was 268-280 units off, past the switch. See Phase 4, Distances.)
 - **470 units** (middle and far), from the front and from behind: the far mesh keeps the X and the
   red on the chest; no difference seen.
 
@@ -370,3 +371,121 @@ pistol aiming down, the C4,
 the knife standing and running, the plant's kneel from three-quarter and the side (the CT's from
 the front), a collapse of the T and of the CT. Not looked at: a headshot's fall, a carried hostage,
 the first-person view (unchanged).
+
+## Phase 4: seams and folds (2026-12-03)
+
+Sheets: [60 px](after-60.jpg), [150 px](after-150.jpg), [400 px](after-400.jpg); bench view:
+[after-bench.jpg](after-bench.jpg).
+
+The clothes get the lines a comic artist draws on them, on the near and the middle meshes (to 520
+units; the ink inside a figure is gone by 300). The far meshes have no zones: the T's and the
+hostage's are the same bytes as before, the CT's differs by one color (see Ink ids below).
+
+- **Trousers** (all three figures): an outseam and an inseam down each leg from the belt to the
+  boot, a fold under the seat and one behind the knee, both from seam to seam across the back of
+  the leg (the CT's knee strap lies on his), and a short fold across the top of the thigh from the
+  crotch.
+- **Sleeves** (all three): a seam down the back of the arm, over the elbow, and one under the arm,
+  both from below the shoulder's cap to the cuff.
+- **The hostage's shirt**: the buttons' line down the front and a seam down the middle of the back.
+
+### How: zones of color, not geometry
+
+The ink draws a line wherever two ink ids meet, and an id comes from a triangle's color. So the
+cloth is painted in zones whose colors are a 255th or two apart (`zones()`, `trousers()`, `jacket()` in
+players.js, through the builder's new `paint(fn)`, which colors each triangle by its middle). The
+eye cannot tell the zones apart; the ids can. Their borders print as seams and folds:
+
+- one ink line, the same weight as every outline on the figure, at any distance and render scale;
+- on the cloth itself however a joint bends, since it is the cloth;
+- no triangle added, so the middle mesh has them too and nothing appears at the mesh switch.
+
+Two rules come with it:
+
+- **A border must close a zone.** A line runs a tube's whole length (a seam) or from one seam to
+  another (the folds under the seat and behind the knee). A leg is a front and, behind, a seat, a
+  thigh and a calf.
+- **What touches a zone in the same cloth is painted to match it.** Otherwise the print draws the
+  line where the two pass through each other. Seen before the fix: an arch on each side of the
+  seat, where the legs come out of the hips, and a squiggle on each shoulder. So the hips and the
+  hems are painted with the legs' zones, and the shoulders' caps with the sleeves'.
+
+The fold across the top of the thigh ends in the cloth, so it cannot be a border. It is a low ridge
+in a darker shade (`ridge()`, `MARK` 0.7), on the near mesh only: 0.3 wide and 0.1 proud, through
+corners of the leg's tube (`sweepRing()` in meshkit.js, taken out of `MeshBuilder.sweep`, gives
+them). Only on those corners does a ridge stay on the cloth when a joint bends: a tube's face
+follows its corners, and a point laid on it is skinned by its own height. Measured half way between
+the knee's ring and the next one up: 1.0 off the cloth behind a knee bent 110 degrees, 1.5 in front
+of it, 0.6 and 0.9 at 60 degrees.
+
+### Ink ids
+
+An id is a color's (7 r + 13 g + 29 b) mod 127 with r, g, b in 255ths (plus the draw's share), so
+two colors of one figure share an id about once in 127 pairs, and two parts that share one have no
+line between them. With steps of one red, one green and one blue, three zones did: a sleeve's back
+piece with the T's gloves and fingers, the CT's calf with his sleeves, half the hostage's shirt
+with his skin. The steps are now picked so that no zone's id is another color's on any figure
+(`ZONE_STEPS`), and a test keeps it so for the cloths and their zones.
+
+The same check found an old one: the CT's vest and his sleeves shared an id, so the print drew no
+line where the sleeve meets the plate carrier. The vest's red is now a 255th higher. This is the
+one change to the CT's far mesh.
+
+### Tried first: every mark a ridge
+
+- **0.3 wide** (0.2 of it above the cloth): one clean line close up. In a game at render scale 1
+  it printed as dashes from about 150 units on, being under a pixel there. At scale 2 (the
+  default) it was clean.
+- **0.5 wide**: no dashes, but the seams printed as bold stripes, and they appeared at once where
+  the near mesh takes over from the middle one.
+- A ridge in nearly the cloth's own color (0.96 against 0.7) printed the same: the ink draws it.
+- Dropped along the way: the trousers' fly (two dashes between the tops of the legs) and a fold
+  round the inside of the elbow (hidden in the bend of an arm that holds a gun).
+
+### Checks
+
+A test counts the zones on the near and middle meshes and none on the far one. For the ridge it
+bends the knees 110 degrees and the hips 80 and keeps every corner of it within 0.2 of a corner of
+its cloth at rest and within 0.3 of the same corner bent; with the ridge put on one bone it failed
+(1.28 off).
+
+Triangles, near mesh: T 6,992 (6,968 before), CT with helmet 6,970 (6,946), CT 6,954 (6,930),
+hostage 5,598 (5,574): the ridges' 24. The middle and far counts are unchanged, and the near budget
+stays 7,100. Vertices after indexing, near / middle (a zone's border splits the corners two zones
+shared): T 6,439 / 5,491 (6,222 / 5,306 before), CT with helmet 6,773 / 5,753 (6,580 / 5,592),
+hostage 5,032 / 4,156 (4,787 / 3,943): 3 to 5 % more.
+
+Bench, new and old meshes back to back in one session, models / world: middle 0.64 new and 0.64
+old, near 0.72 and 0.70, far 0.29 and 0.29. No cost outside the noise.
+
+### Distances
+
+The game shots of Phases 2 and 3 took their distances from coordinates. In this phase the distance
+of every figure is read from the game (the eye to the middle of the body, as `PlayerModels.lod`
+measures it). Phase 3's camera spot behind the row, called 240 units, measures 268-280: just past
+the switch (the near mesh is drawn to 260 and comes back under 210). The other spots of Phases 2
+and 3 were not measured again. The pairs below are at measured distances.
+
+In a casual practice on de_dust2, the bots in a row:
+
+- **187-204 units from behind, near and middle meshes** (the switch on the way in), render scale 2:
+  the same lines on both. **178-195 from the front**: the same but for the folds at the top of the
+  T's thighs, faint on the near mesh.
+- **187-204 from behind, render scale 1 and 2**: single thin lines behind the knees and under the
+  seat on the Ts, the outseam and the knee's line on a CT seen from the side. No dashes.
+- **109-135 from behind, render scale 2 and 1**: the CT's outseam and knee line, the Ts' lines
+  under the seat: single lines, nothing stray.
+- Not opened: the shots of the last version at 277-288 units.
+
+Looked at in the viewer, the last version: the T from the side and behind (chest and legs), his
+legs three-quarter, crouched from the side; the hostage three-quarter and from behind; the CT's
+legs from behind and in the plant's kneel. Earlier versions also running, the knife hold and a
+collapse from a distance.
+
+Known: crouched, a short dashed line shows at the hip, where the back of the lifted thigh (one
+zone) passes into the back of the hips (another). The line behind the knee and the one under the
+seat run the whole width of the leg's back, so from behind they read as panels' seams more than as
+folds.
+
+Not looked at: the lines while a figure moves in a game (stills only), a headshot's fall, a
+carried hostage, the first-person view (unchanged: its sleeves are arms.js's).
