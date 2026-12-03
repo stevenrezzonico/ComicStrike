@@ -67,20 +67,23 @@ function chain(axis, stops, abs = false) {
 }
 const TORSO_SPINE = chain(2, [[36, 'pelvis'], [40, 'spine_0'], [44.5, 'spine_1'], [49, 'spine_2'], [53.5, 'spine_3'],
   [59.5, 'neck_0']]);
-// The torso up the spine, and its shoulder shelf (out past 6 from the middle, over the
+// The arm's joints in the bind pose: the shoulder (SY out, SZ up), the elbow and the wrist. The
+// skinning below and the mesh are placed from them, so they follow the skeleton.
+const [, SY, SZ] = bind('arm_upper_L'), [, EY] = bind('arm_lower_L'), [, HY] = bind('hand_L');
+// The torso up the spine, and its shoulder shelf (from 3.75 inside the joints out, over the
 // chest) partly on the clavicles, so the top of the shoulder goes with an arm reaching forward.
 const TORSO = (q) => {
-  const ay = Math.abs(q[1]), w = 0.5 * Math.min(1, Math.max(0, (ay - 6) / 4)) * Math.min(1, Math.max(0, (q[2] - 53.5) / 3));
+  const ay = Math.abs(q[1]), w = 0.5 * Math.min(1, Math.max(0, (ay - (SY - 3.75)) / 4)) * Math.min(1, Math.max(0, (q[2] - (SZ - 4)) / 3));
   return w > 0 ? [B('spine_3'), B(q[1] > 0 ? 'clavicle_L' : 'clavicle_R'), w] : TORSO_SPINE(q);
 };
-// The arm all the upper arm's from just inside its joint (9.75 out): a root blended onto
-// the clavicle past the joint stayed behind when the arm hung down and folded into a corner.
-const ARM = chain(1, [[3.5, 'spine_3'], [7, 'clavicle_L'], [9.2, 'arm_upper_L'], [19.75, 'arm_upper_L'],
-  [23.75, 'arm_lower_L'], [31.75, 'arm_lower_L'], [33.75, 'hand_L']], true);
+// The arm all the upper arm's from just inside its joint: a root blended onto the clavicle
+// past the joint stayed behind when the arm hung down and folded into a corner.
+const ARM = chain(1, [[SY - 6.25, 'spine_3'], [SY - 2.75, 'clavicle_L'], [SY - 0.55, 'arm_upper_L'], [EY - 2, 'arm_upper_L'],
+  [EY + 2, 'arm_lower_L'], [HY - 1.5, 'arm_lower_L'], [HY + 0.5, 'hand_L']], true);
 // The deltoid: a cap over the shoulder joint that runs down the upper arm to where the muscle
 // ends, more the arm's than the clavicle's over the joint (so the arm's root stays covered
 // however the arm swings) and all the arm's further down it.
-const DELTOID = (q) => [B('clavicle_L'), B('arm_upper_L'), 0.6 + 0.4 * Math.min(1, Math.max(0, (Math.abs(q[1]) - 9.75) / 3.5))];
+const DELTOID = (q) => [B('clavicle_L'), B('arm_upper_L'), 0.6 + 0.4 * Math.min(1, Math.max(0, (Math.abs(q[1]) - SY) / 3.5))];
 const LEG = chain(2, [[2.5, 'ankle_L'], [5.5, 'leg_lower_L'], [18, 'leg_lower_L'], [22, 'leg_upper_L'],
   [33, 'leg_upper_L'], [38, 'pelvis']]);
 

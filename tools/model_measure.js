@@ -8,7 +8,8 @@
 // the crown, beside the same share of a man 175.6 cm tall (approx., written from memory and not
 // yet checked against the data: means of US Army men, ANSUR II, and Drillis and Contini's
 // segment lengths; limb widths are circumferences / pi; the shoulder joints are compared with
-// the breadth across the acromion tips, which lie outside the joints' centers).
+// the breadth across the acromion tips, which lie outside the joints' centers; the shoulder's
+// top under the chin is the chin's height less the acromion's).
 // The models wear clothes, so widths a little over 1 are right (a loose sleeve adds 1-3 cm,
 // a plate carrier 3-6 cm of depth); "!" marks a ratio under 0.8 or over 1.3.
 
@@ -23,7 +24,7 @@ const REF = {
   'shoulders across the deltoids': 50.0, 'chest breadth': 33.5, 'chest depth': 25.5, 'waist breadth': 32.0, 'waist depth': 24.0,
   'hips across': 35.5, 'upper arm length': 32.7, 'forearm length': 25.6, 'thigh length': 43.0, 'shin length': 43.2,
   'upper arm width': 10.5, 'forearm width': 9.5, 'wrist width (glove cuff)': 5.6, 'thigh width': 19.0, 'knee width': 12.0, 'calf width': 12.3,
-  'hand breadth': 9.0, 'foot length': 27.0,
+  'hand breadth': 9.0, 'foot length': 27.0, 'shoulder top below the chin': 8.2,
 };
 
 const joint = (name) => {
@@ -47,7 +48,7 @@ function section(m, axis, c, keep = () => true) {
       }
     }
   }
-  return [0, 1, 2].map((k) => Math.max(0, hi[k] - lo[k]));
+  return Object.assign([0, 1, 2].map((k) => Math.max(0, hi[k] - lo[k])), { hi });
 }
 
 function measure(team, helmet) {
@@ -85,6 +86,7 @@ function measure(team, helmet) {
     'upper arm width': width(upper, 0, 2), 'forearm width': width(fore, 0, 2), 'wrist width (glove cuff)': width(wrist, 0, 2),
     'thigh width': width(thigh, 0, 1), 'knee width': width(knee, 0, 1), 'calf width': width(calf, 0, 1),
     'hand breadth': Math.max(handBox[0], handBox[2]), 'foot length': foot[0],
+    'shoulder top below the chin': chin - section(m, 1, sy, (p) => Math.abs(p[2] - sz) < 7).hi[2], // (over the joint, clothes and straps included)
   };
   return { crown, units };
 }
