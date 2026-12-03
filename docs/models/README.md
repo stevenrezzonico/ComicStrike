@@ -511,7 +511,7 @@ Now:
   the column.
 - **A band round the neck's root** (`neckBand`), 1.1 high, ends at z 59.1, under the chin: the
   hostage's and the CT's stand collar (`COLLAR`), the T's scarf as a roll up to 59.4. Its lower
-  edge is the torso's own section 0.3 proud, with the torso's 16 sides, so the edge is one clean
+  edge is the torso's own section 0.35 proud, with the torso's 16 sides, so the edge is one clean
   line. A ring of its own shape crossed the torso's slope from facet to facet: the ragged edge.
 - **The straps** over the shoulders (the CT's carrier, the T's rig) run out to y 4.3 and 4.5 at
   the top, beside the band, and lie along the new slope (`STRAP_UP`).
@@ -535,6 +535,7 @@ The hit boxes: the neck is now 6 wide against the head box's 9 from z 59 to the 
 was 4.7: the strip beside the neck that counts as a headshot is 1.5 wide each side, was 2). The
 T's scarf no longer fills that width.
 
-Not looked at: a headshot's fall, a carried hostage, the figures moving in a game (stills only),
+Not looked at: a collapsed body's neck up close (the viewer's close cameras frame a standing
+figure), a headshot's fall, a carried hostage, the figures moving in a game (stills only),
 the far meshes up close (the T's far scarf has 6 sides against the torso's 6: its edge was not
 checked), the first-person view (unchanged).
