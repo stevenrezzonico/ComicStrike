@@ -147,6 +147,9 @@ uniform float u_lightFull; // lifted map light that prints fully lit (no dots), 
 // texels: a share of the ink outlines' weight. Marks are sized in texture cells, so close up,
 // or on a texture the mapper scaled up, they printed as bars 20-40 pixels wide.
 uniform float u_mark;
+// x: sun shadows' edges stepped crisp (r_crispshadows); y: wear marks on blank plaster walls
+// (r_wallmarks).
+uniform vec2 u_look;
 // Flash lights (client/gl/flashes.js): xyz, radius; strength; how many are on.
 uniform vec4 u_flash[4];
 uniform float u_flashK[4];
@@ -185,6 +188,52 @@ float grid(vec2 b, vec2 w, vec2 fw) {
 float line(float v, float c, float w, float fw) {
   w = min(w, u_mark * fw);
   return 1.0 - smoothstep(w, w + fw, abs(v - c));
+}
+
+// A few short hatch strokes in some cells of a blank wall, as a comic artist marks plaster:
+// three diagonal dashes about a random point of one cell in five, gone where they would crowd.
+float wallMarks(float seed) {
+  // In world units on the wall's plane, cells of 160: in texture cells, a texture the mapper
+  // scaled up drew strokes across half the screen.
+  vec3 n = normalize(v_nrm);
+  vec2 c = vec2(dot(v_pos.xy, normalize(vec2(-n.y, n.x) + 1e-5)), v_pos.z) / 160.0, cell = floor(c);
+  vec2 fw = fwidth(c);
+  float h = h21(cell + seed * 3.1);
+  if (h < 0.78) return 0.0;
+  vec2 p = fract(c) - (0.3 + 0.4 * vec2(h21(cell + 7.0), h21(cell + 13.0)));
+  vec2 q = vec2(p.x + p.y, p.y - p.x) * 0.7071;
+  float sp = 0.07, k = floor(q.y / sp + 0.5);
+  if (abs(k) > 1.0) return 0.0;
+  float fq = max(fw.x, fw.y);
+  float len = 0.14 - 0.035 * abs(k);
+  float along = 1.0 - smoothstep(len - 0.02, len, abs(q.x + 0.03 * k));
+  return line(q.y, k * sp, 0.005, fq) * along * (1.0 - smoothstep(0.016, 0.032, fq));
+}
+
+// The lightmap under the pixel with its sun shadows' edges crisp: where the four texels round
+// it differ by a shadow's step (16 units a texel, filtered into a blur a texel wide), the light
+// steps from the darkest to the brightest at the filter's half-way contour, about a pixel wide;
+// gentle falloffs keep the filtered light.
+vec3 crispLight(vec2 uv) {
+  vec2 t = uv * vec2(textureSize(u_lightmap, 0)) - 0.5;
+  vec3 lin = texture(u_lightmap, uv).rgb;
+  // (derivatives before the branch) how much the light changes over a texel along the screen
+  float fl = fwidth(dot(lin, vec3(0.3, 0.59, 0.11)));
+  float step1 = fl / max(max(fwidth(t.x), fwidth(t.y)), 1e-4);
+  if (step1 < 0.05) return lin;
+  ivec2 a = ivec2(floor(t)), b = ivec2(ceil(t)); // (ceil: no gap texel past a face's block)
+  vec3 c0 = texelFetch(u_lightmap, a, 0).rgb, c1 = texelFetch(u_lightmap, ivec2(b.x, a.y), 0).rgb;
+  vec3 c2 = texelFetch(u_lightmap, ivec2(a.x, b.y), 0).rgb, c3 = texelFetch(u_lightmap, b, 0).rgb;
+  vec4 l = vec4(dot(c0, vec3(0.3, 0.59, 0.11)), dot(c1, vec3(0.3, 0.59, 0.11)),
+    dot(c2, vec3(0.3, 0.59, 0.11)), dot(c3, vec3(0.3, 0.59, 0.11)));
+  float lo = min(min(l.x, l.y), min(l.z, l.w)), hi = max(max(l.x, l.y), max(l.z, l.w));
+  float k = smoothstep(0.1, 0.2, hi - lo);
+  if (k <= 0.0) return lin;
+  vec3 dim = l.x == lo ? c0 : l.y == lo ? c1 : l.z == lo ? c2 : c3;
+  vec3 lit = l.x == hi ? c0 : l.y == hi ? c1 : l.z == hi ? c2 : c3;
+  float x = (dot(lin, vec3(0.3, 0.59, 0.11)) - lo) / (hi - lo);
+  float w = clamp(fl / (hi - lo), 0.01, 0.25);
+  return mix(lin, mix(dim, lit, smoothstep(0.5 - w, 0.5 + w, x)), k);
 }
 
 // A see-through surface as a 15 degree dot screen covering 'cover' of the area.
@@ -228,6 +277,7 @@ vec3 surface(uint mat, vec2 uv, vec2 fw, vec3 base, float seed, uint flags, floa
   float fwm = max(fw.x, fw.y);
   if (mat == 0u) { // PLASTER
     if (vnoise(s * 3.0) > 0.74) dark = 0.22 * up;
+    if (up < 0.5 && u_look.y > 0.0) ink = wallMarks(seed);
     return base;
   } else if (mat == 1u) { // CONCRETE
     if (vnoise(s * 3.0) > 0.72) dark = 0.22 * up;
@@ -250,6 +300,7 @@ vec3 surface(uint mat, vec2 uv, vec2 fw, vec3 base, float seed, uint flags, floa
     return base * (0.94 + 0.12 * h21(floor(b) + seed));
   } else if (mat == 4u) { // GROUND
     if (vnoise(s * 2.5) > 0.7) dark = 0.22 * up;
+    if (up < 0.5 && u_look.y > 0.0) ink = wallMarks(seed); // (sandstone walls: de_dust2's)
     return base;
   } else if (mat == 5u) { // FOLIAGE
     float n = vnoise(s * 6.0);
@@ -366,7 +417,7 @@ void main() {
   } else {
     // GoldSrc lightmaps are stored dark; lift them roughly like lightgamma/brightness.
     // Colored light tints the albedo; how bright it is becomes the dot screen.
-    vec3 lm = pow(texture(u_lightmap, v_lm).rgb, vec3(0.6)) * 1.45;
+    vec3 lm = pow(u_look.x > 0.0 ? crispLight(v_lm) : texture(u_lightmap, v_lm).rgb, vec3(0.6)) * 1.45;
     float lum = dot(lm, vec3(0.3, 0.59, 0.11));
     albedo = clamp(albedo * mix(vec3(1.0), clamp(lm / max(lum, 0.05), 0.0, 2.0), 0.5), 0.0, 1.0);
     light = dark < 0.0 ? 0.8 : pow(clamp(lum / u_lightFull, 0.0, 1.0), 0.8) * (1.0 - dark);

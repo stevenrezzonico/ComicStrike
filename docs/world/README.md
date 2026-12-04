@@ -116,3 +116,18 @@ screen pixel where the supersampled one moved by a fraction, so every edge crawl
 turns (`inkres-motion.png`: the changed pixels, per texel left, per screen pixel right). That
 gives back much of what the default 2x render scale buys the lines, so it stays off by
 default; the Video tab's "Faster ink" turns it on for a GPU that needs the time.
+
+### Phase 5: crisp sun shadows and marks on blank walls (both on by default)
+
+`r_crispshadows` (Video: Crisp shadow edges): the lightmap is 16 units a texel, so a sun
+shadow's edge was a blur a texel wide. Where the four texels round a pixel differ by a
+shadow's step (`crispLight` in `WORLD_FS`), the light steps from the darkest to the brightest
+at the filter's half-way contour, about a pixel wide; gentle falloffs (lamps, the sky light)
+keep the filtered light, and a pixel whose light hardly changes across a texel skips the four
+extra fetches. `r_wallmarks` (Video: Marks on plaster walls): three short diagonal hatch
+strokes about a random point of one 160-unit cell in five on plaster and sand walls
+(`wallMarks`), sized in world units (in texture cells, a scaled-up texture drew strokes across
+half the screen), faded where they would crowd. `lookon-*.jpg` / `lookoff-*.jpg` compare them.
+Cost, alternated twice on de_dust2 and cs_italy: the world pass 1.18-1.25 times the ink pass
+with both off, 1.35-1.42 with both on, so ~15 % more world pass (~0.4-0.5 ms a drawing at the
+default scale on the Iris Xe), two thirds of it the shadows.

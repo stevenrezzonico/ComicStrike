@@ -98,7 +98,7 @@ export class Renderer {
     this.capped = false;
     this.canvas = canvas;
     this.gbuf = new GBuffer(gl); // first: it sets the shader defines (DEPTH_PACKED)
-    const worldUniforms = ['u_viewProj', 'u_lightmap', 'u_time', 'u_zoom', 'u_dot', 'u_lightFull', 'u_mark', 'u_broken',
+    const worldUniforms = ['u_viewProj', 'u_lightmap', 'u_time', 'u_zoom', 'u_dot', 'u_lightFull', 'u_mark', 'u_look', 'u_broken',
       'u_moverBase', 'u_moverEnd', 'u_movers', 'u_jitter', 'u_flash', 'u_flashK', 'u_flashN'];
     this.flashes = new FlashLights(); // muzzle flashes and explosions lighting the world
     // The opaque bulk with a shader that never discards; alpha-tested and see-through faces
@@ -155,7 +155,7 @@ export class Renderer {
     // blast: the bomb's shockwave (client/bombfx.js BombFx: its center, front, kill ranges,
     // marks, dome and impact frame), painted while its marks show; null: none.
     this.style = {
-      comic: true, ink: 1, inkLow: false, dots: 0, bands: 0, lift: 0.3, calm: 0, soft: false, aa: AA.CORNERS, dead: 0, smoke: 0,
+      comic: true, ink: 1, inkLow: false, crisp: true, wallMarks: true, dots: 0, bands: 0, lift: 0.3, calm: 0, soft: false, aa: AA.CORNERS, dead: 0, smoke: 0,
       liquid: 0, blast: null,
     };
     // The last render's camera (unjittered), for the composite's world positions.
@@ -328,6 +328,9 @@ export class Renderer {
     // (MARK_WEIGHT of the ink's line spacing, as composite() works it out, in G-buffer texels)
     U1[0] = MARK_WEIGHT * Math.max(1, Math.round(this.canvas.height / 540 * (this.style.ink || 1))) * this.renderScale;
     gl.uniform1fv(w.loc.u_mark, U1);
+    U2[0] = this.style.crisp ? 1 : 0;
+    U2[1] = this.style.wallMarks ? 1 : 0;
+    gl.uniform2fv(w.loc.u_look, U2);
     gl.uniform1i(w.loc.u_lightmap, 0);
     gl.uniform4uiv(w.loc.u_broken, this.broken);
     gl.uniform1ui(w.loc.u_moverBase, this.movers ? this.movers.slotBase : 255);

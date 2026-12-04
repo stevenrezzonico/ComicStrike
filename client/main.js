@@ -2326,6 +2326,8 @@ function applyVideoSettings() {
   renderer.maxPixels = cv.r_supersample_max.number * 1e6;
   renderer.style.aa = Math.round(cv.r_inkaa.number); // (before resize: the targets and the cap follow it)
   renderer.style.inkLow = cv.r_ink_lowres.bool;
+  renderer.style.crisp = cv.r_crispshadows.bool;
+  renderer.style.wallMarks = cv.r_wallmarks.bool;
   const aspect = renderer.resize(most * (cv.r_dynres.bool ? dynres.factor : 1),
     (cv.r_hidpi.bool ? Math.min(2, devicePixelRatio || 1) : 1) * (cv.r_dynres.bool ? dynres.print : 1));
   const style = renderer.style;

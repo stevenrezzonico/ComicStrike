@@ -80,6 +80,8 @@ export function createConsole(print) {
     'autobuy: of these, the first you can afford of each kind (a primary, a pistol, armor, the kit, each grenade)');
   add('cl_comicwords', 1, 'Comic sound words: BAM! on hits, BLAM! on your shots, KA-BOOM! on explosions', 0, 1);
   add('sv_pausable', 1, '0: practice keeps running while the pause menu is up (for testing; online games never pause)', 0, 1, 0);
+  add('r_crispshadows', 1, 'Sun shadows on the world printed with crisp edges instead of the blur of the lightmap', 0, 1);
+  add('r_wallmarks', 1, 'A few hatch strokes on blank plaster walls', 0, 1);
   add('r_playershadows', 1, 'Players and hostages cast shadows along the sun where they stand in sunlight', 0, 1);
   add('r_lod_dist', 520, 'Players farther than this (units) draw as their coarse models (0: always; the models pass is triangle-bound)', 0, 100000, 0);
   add('r_lod_near', 260, 'Players nearer than this (units) draw with their finest models: fingers, small kit (0: never)', 0, 100000, 0);
