@@ -32,6 +32,20 @@ Deno.test('settings: an old config takes the changed defaults once, a new one ke
   });
 });
 
+Deno.test('settings: a config of each version takes only the defaults changed after it', () => {
+  const v2 = '// ComicStrike config 2 (host_writeconfig)\nr_halftone "1"\nr_ink_lowres "1"';
+  withStorage({ 'comicstrike.config.cfg': v2 }, (store) => {
+    const { cv } = createConsole(() => {});
+    assert.equal(cv.r_ink_lowres.number, 0, 'changed with version 3');
+    assert.equal(cv.r_halftone.number, 1, 'chosen under version 2: kept');
+    assert.ok(store.get('comicstrike.config.cfg').startsWith('// ComicStrike config 3'), 'written back');
+  });
+  const v3 = '// ComicStrike config 3 (host_writeconfig)\nr_ink_lowres "1"';
+  withStorage({ 'comicstrike.config.cfg': v3 }, () => {
+    assert.equal(createConsole(() => {}).cv.r_ink_lowres.number, 1);
+  });
+});
+
 Deno.test('settings: an imported file runs its settings and binds only', () => {
   withStorage({}, () => {
     const { cv, binds, con, importConfig, configText } = createConsole(() => {});

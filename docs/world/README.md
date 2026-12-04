@@ -94,7 +94,7 @@ near a tenth, so the ink shader stays as it is. What would: running the ink at t
 resolution instead of the G-buffer's when the render scale is 2 or more (a quarter of the
 texels at 2), at the price of the supersampled lines' smoothing.
 
-### Phase 4b: the ink once a screen pixel (`r_ink_lowres`, on by default)
+### Phase 4b: the ink once a screen pixel (`r_ink_lowres`, off by default)
 
 From render scale 2 up, the ink pass now runs once a canvas pixel, reading the G-buffer
 texel under it with the same line spacing in texels (`u_istep` in `INK_FS`), into an ink
@@ -107,4 +107,12 @@ about 0.65 ms a drawing less, an eighth of the GPU frame at the default scale; a
 maps: ink / print 0.84-0.90 against 2.19-2.46. The lines lose a little of the supersampled
 smoothing: slanted lines step by a screen pixel with grey corners where they were a smooth
 ramp (`inkres-lines.png`: de_inkwell, 4x, before over after; `inkres-players.png`: bots at
-the CT spawn, before left, after right). The Video tab's "Faster ink" turns it off.
+the CT spawn, before left, after right).
+
+In motion the price is larger: turning by 0.04 degree steps at fixed views, the pixels that
+change by over 80 between frames (the lower 60 % of the frame) went 716-1,170 to
+3,129-3,440 on de_train and 4,102-4,287 to 4,183-5,181 on cs_italy: a line now jumps a whole
+screen pixel where the supersampled one moved by a fraction, so every edge crawls as the view
+turns (`inkres-motion.png`: the changed pixels, per texel left, per screen pixel right). That
+gives back much of what the default 2x render scale buys the lines, so it stays off by
+default; the Video tab's "Faster ink" turns it on for a GPU that needs the time.

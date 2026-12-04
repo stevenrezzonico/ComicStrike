@@ -11,11 +11,13 @@ const OLD_CONFIG_KEY = 'webcs.config.cfg'; // saved before the rename to ComicSt
 const NEW_BINDS = ['messagemode', 'messagemode2', 'noclip', 'save_pos', 'load_pos', 'bot_place', 'radio1', 'radio2', 'radio3',
   'player_ping', 'vote option1', 'vote option2', 'autobuy', 'rebuy'];
 const SAVE_DELAY_MS = 500;
-// The config's first line; a config saved under another one (before the defaults below
-// changed) takes those defaults once, as it loads.
-const CONFIG_HEADER = '// ComicStrike config 2 (host_writeconfig)';
-// shortcut: one generation of changed defaults; on the next change, key a list of them by the header's number.
-const CHANGED_DEFAULTS = 'r_halftone 0; r_crosshair_clearzone 0; r_dynres 0';
+// The config's first line carries its version; a config saved by an older version takes the
+// defaults changed since, once, as it loads (the first configs' header had no number: 1).
+const CONFIG_VERSION = 3;
+const CONFIG_HEADER = `// ComicStrike config ${CONFIG_VERSION} (host_writeconfig)`;
+// The defaults that changed with each version. 3: the faster ink went off by default after a
+// few days on (it made every edge crawl in motion).
+const CHANGED_DEFAULTS = { 2: 'r_halftone 0; r_crosshair_clearzone 0; r_dynres 0', 3: 'r_ink_lowres 0' };
 
 export function createConsole(print) {
   const con = new Console(print);
@@ -100,7 +102,7 @@ export function createConsole(print) {
   add('r_halftone_style', 1, 'Shade dots: 0 bold, 1 soft (finer, paler, less ink)', 0, 1);
   add('r_crosshair_clearzone', 0, 'Dots melt into flat tone round the crosshair: size of that zone (0: off)', 0, 3);
   add('r_inkaa', 1, 'Anti-aliasing besides supersampling: 0 off, 1 smooth corners (at the full render resolution the steps of a slanted line get grey corners), 2 FXAA on the ink, 3 SMAA on the ink, 4 TAA (the colors and ink blended over frames; what moves gets SMAA)', 0, 4);
-  add('r_ink_lowres', 1, 'Ink worked out once a screen pixel instead of once a scene pixel when the render resolution is 2 or more (a quarter of the ink pass at 2; the lines lose some of the smoothing supersampling gives; not with FXAA, SMAA or TAA)', 0, 1);
+  add('r_ink_lowres', 0, 'Ink worked out once a screen pixel instead of once a scene pixel when the render resolution is 2 or more (a quarter of the ink pass at 2; the lines lose some of the smoothing supersampling gives; not with FXAA, SMAA or TAA)', 0, 1);
   add('mat_viewportscale', 2, 'Render resolution of the scene, relative to the window (the most r_dynres uses; over 1 supersamples: smoother edges and lines, for a strong GPU; capped by the GPU and r_supersample_max); the dots are always printed at the window resolution', 0.25, 8);
   add('r_supersample_max', 64, 'Supersampling: the most megapixels the scene is rendered at (the GPU memory it takes: ~15 bytes a pixel)', 1, 512);
   add('r_dynres', 0, 'Automatic render resolution: lowers the scene resolution while frames come late (under 60 fps), raises it again when they keep up', 0, 1);
@@ -158,8 +160,9 @@ export function createConsole(print) {
     loading = true;
     con.exec(saved, { print: () => {} });
     // Every archived cvar is saved, so an old config holds the old defaults (dots, automatic resolution).
-    const old = !saved.startsWith(CONFIG_HEADER);
-    if (old) con.exec(CHANGED_DEFAULTS, { print: () => {} });
+    const from = +((/^\/\/ ComicStrike config (\d+)/.exec(saved) || [])[1] || 1);
+    const old = from < CONFIG_VERSION;
+    for (let v = from + 1; v <= CONFIG_VERSION; v++) con.exec(CHANGED_DEFAULTS[v], { print: () => {} });
     loading = false;
     // The wheel used to jump by default; a config that still has that gets the new default
     // (weapon cycling, CS:GO's), saved.
