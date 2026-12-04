@@ -143,6 +143,10 @@ uniform float u_time;
 uniform float u_zoom; // 90 / fov: the ink fade follows the scope
 uniform float u_dot;  // halftone cell (px): see-through surfaces use a finer screen
 uniform float u_lightFull; // lifted map light that prints fully lit (no dots), per map
+// The widest a pattern mark (brick, tile, plank, panel lines) may be, half of it in G-buffer
+// texels: a share of the ink outlines' weight. Marks are sized in texture cells, so close up,
+// or on a texture the mapper scaled up, they printed as bars 20-40 pixels wide.
+uniform float u_mark;
 // Flash lights (client/gl/flashes.js): xyz, radius; strength; how many are on.
 uniform vec4 u_flash[4];
 uniform float u_flashK[4];
@@ -167,16 +171,19 @@ ${NOISE}
 // Distance to the nearest edge of the unit cell.
 float edge(vec2 f) { return min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)); }
 
-// Ink on the cell borders of b: half width w in cells per axis (0: none on that axis),
-// fw = fwidth(b). Lines thin out where cells get small on screen, so far walls stay calm.
+// Ink on the cell borders of b: half width w in cells per axis (0: none on that axis), at
+// most u_mark texels, fw = fwidth(b). Lines thin out where cells get small on screen, so far
+// walls stay calm.
 float grid(vec2 b, vec2 w, vec2 fw) {
+  w = min(w, u_mark * fw);
   vec2 d = abs(fract(b) - 0.5);
   vec2 l = smoothstep(0.5 - w - fw, 0.5 - w, d) * step(0.0001, w);
   return max(l.x, l.y) * (1.0 - smoothstep(0.1, 0.25, max(fw.x, fw.y)));
 }
 
-// Ink where v is within w of c (fw = fwidth(v)).
+// Ink where v is within w of c, at most u_mark texels (fw = fwidth(v)).
 float line(float v, float c, float w, float fw) {
+  w = min(w, u_mark * fw);
   return 1.0 - smoothstep(w, w + fw, abs(v - c));
 }
 
@@ -270,9 +277,12 @@ vec3 surface(uint mat, vec2 uv, vec2 fw, vec3 base, float seed, uint flags, floa
   } else if (mat == 9u) { // GRATE
     vec2 g = fract(uv * 8.0);
     bool bar = min(g.x, g.y) < 0.28;
-    if (!bar && (flags & FLAG_ALPHATEST) != 0u) CUT;
-    if (!bar) dark = 0.6;
-    return base * (bar ? 1.0 : 0.4);
+    bool holes = (flags & FLAG_ALPHATEST) != 0u;
+    if (!bar && holes) CUT;
+    // (an opaque one is a railing painted on a wall, cs_office's garage parapets: holes as
+    // dark as a cut-out's printed a grid of black windows)
+    if (!bar) dark = holes ? 0.6 : 0.2;
+    return base * (bar ? 1.0 : holes ? 0.4 : 0.8);
   } else if (mat == 10u) { // WINDOW: dark pane, frame, two glints
     vec2 g = fract(uv * 2.0);
     float e = edge(g);
@@ -303,11 +313,21 @@ vec3 surface(uint mat, vec2 uv, vec2 fw, vec3 base, float seed, uint flags, floa
     ink = max(line(edge(p), 0.14, 0.01, fwm * 2.0), grid(uv, vec2(0.01), fw));
     if (edge(p) > 0.14 && p.y < 0.3) dark = 0.3;
     return base;
-  } else if (mat == 16u) { // DECAL (signs, posters, books): color blocks in a frame
-    vec2 c = floor(uv * 4.0);
-    vec3 tint = vec3(h21(c + seed), h21(c + seed + 3.1), h21(c + seed + 7.7));
-    ink = line(edge(fract(uv)), 0.06, 0.01, fwm);
-    return edge(fract(uv)) < 0.06 ? base * 0.6 : mix(base, tint, 0.45);
+  } else if (mat == 16u) { // DECAL (signs, posters, pictures, books): a frame round a panel
+    // with a heading and a few lines of print, in the texture's own tones (blocks of random
+    // colors read as a test card)
+    vec2 f = fract(uv);
+    float e = edge(f);
+    ink = line(e, 0.06, 0.01, fwm);
+    if (e < 0.06) return base * 0.6;
+    vec3 panel = mix(base, vec3(0.94, 0.92, 0.86), 0.3);
+    float row = floor(f.y * 8.0), r = fract(f.y * 8.0);
+    bool head = row == 1.0;
+    float len = head ? 0.7 : 0.3 + 0.5 * h21(vec2(row, seed));
+    bool bar = (head || (row >= 3.0 && row <= 6.0)) && r > (head ? 0.15 : 0.35) && r < 0.85 && f.x > 0.15 &&
+      f.x < 0.15 + len;
+    // (the print fades into the panel where a row gets under ~2 pixels: it would shimmer)
+    return bar ? mix(base * 0.5, panel, smoothstep(0.03, 0.07, fwm)) : panel;
   } else if (mat == 17u) { // TECH: panel lines and lit cells
     vec2 c = floor(uv * 6.0);
     ink = grid(uv * 2.0, vec2(0.015), fw * 2.0);

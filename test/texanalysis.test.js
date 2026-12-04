@@ -96,3 +96,13 @@ Deno.test('texture names: only GoldSrc names reach the generated table (a quote 
   assert.equal(readMiptex(miptex('{ladder1'), 0).name, '{ladder1');
   for (const bad of ["a'+eval(x)+'", 'a\\b', 'two words', 'été']) assert.equal(readMiptex(miptex(bad), 0), null, bad);
 });
+
+Deno.test('texture names: a short key does not misread a longer word', () => {
+  // (each was printed, shot and walked on as the wrong surface: cs_italy's stucco borders as
+  // planks, de_inferno's crate tops as fully lit lamps, a wallpaper and murals as posters)
+  const cases = [['wlstuccobrdr', MAT.PLASTER], ['wlpaper', MAT.PLASTER], ['muralarc', MAT.PLASTER], ['plaster_salmon1', MAT.PLASTER],
+    ['eastcratelgtp', MAT.CRATE], ['tk_litecrate1', MAT.CRATE], ['wdwall12864', MAT.WOOD], ['stonetrim02a', MAT.STONE],
+    ['cuiflrf', MAT.PLASTER], ['sge_bld1_rf', MAT.ROOF], ['{out_net1', MAT.GRATE], ['+0~tnnl_lgt1', MAT.LIGHT]];
+  for (const [name, mat] of cases) assert.equal(classify(name).mat, mat, name);
+  assert.equal(classify('eastcratelgtp').flags & 2, 0, 'a crate top is not drawn fully lit');
+});

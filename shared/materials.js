@@ -41,20 +41,26 @@ const SKIP = new Set(['sky', 'aaatrigger', 'clip', 'null', 'origin', 'hint', 'sk
 
 // First match wins. [substrings, material, base rgb]
 const RULES = [
+  // Names a shorter key below would misread: wallpaper ('paper': a poster), murals (a whole
+  // painted wall: a framed poster at every tile), stucco borders ('brd': planks), salmon
+  // plaster ('mon': a computer), crates ('lgt', 'lite': lamps), wood walls ('wdw': a window).
+  [['wallpaper', 'wall_paper', 'wlpaper', 'brdr', 'salmon', 'mural'], MAT.PLASTER, [170, 155, 130]],
+  [['crate'], MAT.CRATE, [140, 105, 60]],
+  [['wdwall'], MAT.WOOD, [125, 90, 55]],
   [['water'], MAT.WATER, [40, 70, 80]],
   [['snow', 'ice0'], MAT.SNOW, [215, 220, 228]],
   [['light', 'lght', 'lgt', 'lamp', 'lite', 'lantern'], MAT.LIGHT, [250, 240, 205]],
   [['glass', 'window', 'wndw', 'wndwn', 'cuwnd', 'wdw', 'winl', 'stuccowin', 'concyelwin'], MAT.WINDOW, [70, 85, 100]],
   [['ladder'], MAT.LADDER, [70, 70, 68]],
   [['rung'], MAT.RUNGS, [95, 70, 50]],
-  [['grate', 'grat', 'fence', 'rail', 'trellis', 'mesh', 'net', 'bars', 'razor', 'tension', 'scaffold', 'winerack'], MAT.GRATE, [70, 70, 68]],
+  [['grate', 'grat', 'fence', 'rail', 'trellis', 'mesh', 'bars', 'razor', 'tension', 'scaffold', 'winerack'], MAT.GRATE, [70, 70, 68]],
   [['grass', 'grss', 'moss', 'ivy', 'vine', 'leaf', 'tree', 'plant', 'bush', 'hedge', 'jung', 'flower'], MAT.FOLIAGE, [70, 95, 45]],
   [['crate', 'crte', 'crt', 'cardb', 'cardbox', 'box', '_bx', 'bcrate'], MAT.CRATE, [140, 105, 60]],
   [['door', 'dr1', 'dr2', 'dr3', 'dr4', 'dr5', 'dr8', 'dr9', 'cstldr', 'drd'], MAT.DOOR, [110, 80, 50]],
   [['comp', 'cmp', 'mon', 'screen', 'scrn', 'keyboard', 'gad', 'pnl', 'panel', 'swch', 'button', 'reac', 'fusebox', 'radio', 'tv'], MAT.TECH, [55, 60, 62]],
   [['sign', 'poster', 'painting', 'picture', 'paint', 'pict', 'pntg', 'map', 'mural', 'logo', 'cred', 'mag', 'book', 'paper', 'pi_art', 'clock', 'tapestry', 'banner', 'popdog'], MAT.DECAL, [150, 130, 105]],
   [['carpet', 'crpt', 'rug', 'fabric', 'cloth', 'tarp', 'curtain', 'crtn', 'couch', 'bed', 'canvas', 'blinds', 'seat', 'cushion', 'cch'], MAT.FABRIC, [120, 50, 45]],
-  [['roof', 'shingle', 'claytile', 'rf'], MAT.ROOF, [120, 70, 50]],
+  [['roof', 'shingle', 'claytile', '_rf'], MAT.ROOF, [120, 70, 50]],
   [['tile', 'grout', 'lino', 'museumflr', 'marble', 'japflr', 'mktfloor'], MAT.TILE, [175, 170, 160]],
   [['wood', 'wd', 'plank', 'plywood', 'oak', 'board', 'brd', 'beam', 'log', 'bookcase', 'table', 'chair', 'drawer', 'wicker', 'barrel'], MAT.WOOD, [125, 90, 55]],
   [['brick', 'brck', 'brk', 'bricks'], MAT.BRICK, [140, 85, 65]],

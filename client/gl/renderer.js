@@ -27,6 +27,9 @@ import { jitterClip, invert } from './mat4.js';
 // The light that prints fully lit: this share of the map's lit lightmap texels is at or
 // below it (sunlit ground and walls on outdoor maps, lamp pools indoors).
 const LIGHT_FULL_SHARE = 0.75;
+// The widest a world pattern mark prints, half of it as a share of the ink outlines' line
+// spacing (WORLD_FS u_mark): a mark a little thinner than an outline.
+const MARK_WEIGHT = 0.4;
 
 // Doubles go to WebGL through these and the *fv forms: as arguments of a call they were each
 // a new heap number (~25 a frame; the per-frame rules in CLAUDE.md, Phase 15b).
@@ -89,7 +92,7 @@ export class Renderer {
     this.capped = false;
     this.canvas = canvas;
     this.gbuf = new GBuffer(gl); // first: it sets the shader defines (DEPTH_PACKED)
-    const worldUniforms = ['u_viewProj', 'u_lightmap', 'u_time', 'u_zoom', 'u_dot', 'u_lightFull', 'u_broken',
+    const worldUniforms = ['u_viewProj', 'u_lightmap', 'u_time', 'u_zoom', 'u_dot', 'u_lightFull', 'u_mark', 'u_broken',
       'u_moverBase', 'u_moverEnd', 'u_movers', 'u_jitter', 'u_flash', 'u_flashK', 'u_flashN'];
     this.flashes = new FlashLights(); // muzzle flashes and explosions lighting the world
     // The opaque bulk with a shader that never discards; alpha-tested and see-through faces
@@ -314,6 +317,9 @@ export class Renderer {
     gl.uniform1fv(w.loc.u_dot, U1);
     U1[0] = mapLight.full;
     gl.uniform1fv(w.loc.u_lightFull, U1);
+    // (MARK_WEIGHT of the ink's line spacing, as composite() works it out, in G-buffer texels)
+    U1[0] = MARK_WEIGHT * Math.max(1, Math.round(this.canvas.height / 540 * (this.style.ink || 1))) * this.renderScale;
+    gl.uniform1fv(w.loc.u_mark, U1);
     gl.uniform1i(w.loc.u_lightmap, 0);
     gl.uniform4uiv(w.loc.u_broken, this.broken);
     gl.uniform1ui(w.loc.u_moverBase, this.movers ? this.movers.slotBase : 255);
