@@ -15,8 +15,8 @@ const SAVE_DELAY_MS = 500;
 // defaults changed since, once, as it loads (the first configs' header had no number: 1).
 const CONFIG_VERSION = 3;
 const CONFIG_HEADER = `// ComicStrike config ${CONFIG_VERSION} (host_writeconfig)`;
-// The defaults that changed with each version. 3: the faster ink went off by default after a
-// few days on (it made every edge crawl in motion).
+// The defaults that changed with each version. 3: the faster ink went off by default hours after
+// it went on (it made the edges crawl in motion).
 const CHANGED_DEFAULTS = { 2: 'r_halftone 0; r_crosshair_clearzone 0; r_dynres 0', 3: 'r_ink_lowres 0' };
 
 export function createConsole(print) {
