@@ -12,7 +12,7 @@
 
 import { MeshBuilder, FINISH, finish, shade } from '../gl/meshkit.js';
 import { ARMS_SKELETON as A } from '../anim/skeleton.js';
-import { LOOKS, SKIN } from './players.js';
+import { lookOf, SKIN } from './players.js';
 import { HAND_GRIP, HAND_GRIP_IN, GRIP_CURL, FLAT_CURL, fingerJoints, segment } from './handshape.js';
 
 export { HAND_GRIP, HAND_GRIP_IN, GRIP_CURL, FLAT_CURL, fingerJoints };
@@ -38,15 +38,16 @@ function along(stops) {
   };
 }
 
-// Sleeves of both arms and the wrists in their glove cuffs. team: 'T' or 'CT'. Each sleeve is
+// Sleeves of both arms and the wrists in their glove cuffs. team: 'T' or 'CT'; variant: the
+// player's look (players.js lookOf). Each sleeve is
 // one tube from the shoulder to the wrist, blended across the elbow: a forearm deeper than
 // wide below it, tapering to a cuff. The glove's cuff runs from inside the sleeve's end onto
 // the heel of the hand and is blended across the wrist, so it bends with the hand (the rest
 // pose's wrist is bent some 70 degrees: a cuff all the forearm's stood off the hand as a block).
 // The sleeve is two zones a 255th of a color apart, its upper and lower halves: their borders are the
 // seams along the arm (the ink draws a line where two ink ids meet, client/models/players.js).
-export function buildArms(team) {
-  const L = LOOKS[team], ct = team === 'CT';
+export function buildArms(team, variant = 0) {
+  const L = lookOf(team, variant), ct = team === 'CT';
   const b = new MeshBuilder().bevel(0.3);
   b.mirror((m) => {
     // The right arm (y < 0); the mirror makes the left.
@@ -83,9 +84,9 @@ export function buildArms(team) {
 
 // One hand holding `curl` (GRIP_CURL, FLAT_CURL or a fitted one), on its hand bone; left:
 // the left hand (the right one mirrored). team: 'T' or 'CT'.
-export function buildHand(team, curl = GRIP_CURL, left = false) {
-  const L = LOOKS[team];
-  const skin = finish(SKIN, FINISH.SKIN);
+export function buildHand(team, curl = GRIP_CURL, left = false, variant = 0) {
+  const L = lookOf(team, variant);
+  const skin = finish(L.skin || SKIN, FINISH.SKIN);
   const fingers = team === 'T' ? skin : L.gloves;
   const b = new MeshBuilder().bevel(0.3);
   if (left) {

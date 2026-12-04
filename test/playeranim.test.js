@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { buildPlayer, HOLD_RIFLE, HOLD_PISTOL, HOLD_KNIFE, HOLD_C4, HOLD_TIED, LOD_NEAR, LOD_MID, LOD_FAR, LOOKS, MARK, ZONE_STEPS } from '../client/models/players.js';
+import { buildPlayer, HOLD_RIFLE, HOLD_PISTOL, HOLD_KNIFE, HOLD_C4, HOLD_TIED, LOD_NEAR, LOD_MID, LOD_FAR, LOOKS, MARK, ZONE_STEPS, VARIANT_COUNT, lookOf, variantOf } from '../client/models/players.js';
 import { PlayerAnimator, holdOf, gunInHand, primeAnimator, PALM } from '../client/anim/playeranim.js';
 import { PLAYER_SKELETON as S, Pose } from '../client/anim/skeleton.js';
 import { PlayerModels } from '../client/gl/playermodels.js';
@@ -83,10 +83,11 @@ Deno.test('player models: the trousers and the sleeves are painted in zones on t
     }
     return Object.assign((c) => n.get(key(c)) || 0, { keys: [...n.keys()] });
   };
-  for (const team of ['T', 'CT', 'H']) {
-    const { pants, jacket } = LOOKS[team], P = ZONE_STEPS.pants.map((d) => step(pants, d)), J = ZONE_STEPS.jacket.map((d) => step(jacket, d));
+  // (every look of a team: a variant's colors make ink ids of their own)
+  for (const [team, variant] of [['T', 0], ['T', 1], ['T', 2], ['CT', 0], ['CT', 1], ['CT', 2], ['H', 0]]) {
+    const { pants, jacket } = lookOf(team, variant), P = ZONE_STEPS.pants.map((d) => step(pants, d)), J = ZONE_STEPS.jacket.map((d) => step(jacket, d));
     for (const level of [LOD_NEAR, LOD_MID]) {
-      const n = counts(buildPlayer(team, false, level));
+      const n = counts(buildPlayer(team, false, level, variant));
       // the front; behind: the seat, the thigh, the calf
       for (const c of [pants, ...P]) assert.ok(n(c) > 100, `${team} ${level}: a zone of the trousers`);
       // the sleeves' back pieces; the hostage's shirt in two halves, each with its sleeve's
@@ -95,10 +96,10 @@ Deno.test('player models: the trousers and the sleeves are painted in zones on t
       // A cloth or a zone of it that shared its ink id with another color would have no line
       // against that part (the CT's sleeves and his vest did).
       for (const z of [pants, jacket, ...P, ...J].map(key)) {
-        for (const k of n.keys) assert.ok(k === z || idOf(k) !== idOf(z), `${team} ${level}: the colors ${z} and ${k} share an ink id`);
+        for (const k of n.keys) assert.ok(k === z || idOf(k) !== idOf(z), `${team} look ${variant} mesh ${level}: the colors ${z} and ${k} share an ink id`);
       }
     }
-    const far = counts(buildPlayer(team, false, LOD_FAR));
+    const far = counts(buildPlayer(team, false, LOD_FAR, variant));
     for (const c of [...ZONE_STEPS.pants.map((d) => step(pants, d)), ...ZONE_STEPS.jacket.map((d) => step(jacket, d))]) assert.equal(far(c), 0, `${team}: no zones on the far mesh`);
   }
 
@@ -758,4 +759,31 @@ Deno.test('player animation: forearms and hands stay out of the body: tied behin
   // The tied hands are behind the hips and hang down from the wrists.
   const a = run(new PlayerAnimator(), 48, () => [0, 0, 0], { hold: HOLD_TIED });
   for (const side of ['L', 'R']) assert.ok(bone(a, `hand_${side}`)[0] < bone(a, 'pelvis')[0] - 6, 'a tied wrist behind the hips');
+});
+
+Deno.test('player models: a variant is the same body in other colors, on every mesh level, and a team gets all of them', () => {
+  for (const [team, helmet] of [['T', false], ['CT', false], ['CT', true]]) {
+    for (const level of [LOD_NEAR, LOD_MID, LOD_FAR]) {
+      const first = buildPlayer(team, helmet, level), a = new Uint8Array(first.data);
+      for (let v = 1; v < VARIANT_COUNT; v++) {
+        const m = buildPlayer(team, helmet, level, v), b = new Uint8Array(m.data);
+        assert.equal(m.count, first.count);
+        assert.deepEqual(m.positions, first.positions, `${team} look ${v} mesh ${level}: the shape`);
+        let colors = 0, rest = 0;
+        for (let i = 0; i < b.length; i++) {
+          const o = i % MESH_STRIDE;
+          if (a[i] === b[i]) continue;
+          if (o >= 16 && o < 19) colors++;
+          else rest++;
+        }
+        assert.equal(rest, 0, `${team} look ${v} mesh ${level}: only colors differ`);
+        assert.ok(colors >= 300, `${team} look ${v} mesh ${level}: ${colors} color bytes differ, told apart at its distance`);
+      }
+    }
+  }
+  assert.ok(buildPlayer('H', false, LOD_NEAR, 1).count === buildPlayer('H').count && lookOf('H', 1) === LOOKS.H, 'the hostage has one look');
+  // (five players of a team, whether their slots are a block or every other one)
+  for (const ids of [[0, 1, 2, 3, 4], [5, 6, 7, 8, 9], [0, 2, 4, 6, 8], [1, 3, 5, 7, 9]]) {
+    assert.equal(new Set(ids.map(variantOf)).size, VARIANT_COUNT, `slots ${ids}: every look`);
+  }
 });

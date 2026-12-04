@@ -46,9 +46,10 @@ renderer.style.calm = 0;
 const sr = new SkinnedRenderer(gl);
 const light = new Float32Array([1.15, 1.15, 1.15]);
 
+const VARIANT = +params.get('variant') || 0; // ?variant=1: the teams' other looks (players.js VARIANTS)
 const floor = new SkinnedMesh(gl, new MeshBuilder().color([0.78, 0.7, 0.55]).box(400, 120, 2, 0, 0, -1).build());
 const figures = [['T', false], ['CT', params.get('helmet') !== '0'], ['H', false]].map(([team, helmet], i) => ({
-  mesh: new SkinnedMesh(gl, buildPlayer(team, helmet)), anim: new PlayerAnimator(), x: (i - 1) * SPACING,
+  mesh: new SkinnedMesh(gl, buildPlayer(team, helmet, LOD_NEAR, VARIANT)), anim: new PlayerAnimator(), x: (i - 1) * SPACING,
   hostage: team === 'H', model: new Float32Array(16), gunM: new Float32Array(16), dist: 0,
 }));
 const gunCache = new Map();
@@ -136,7 +137,7 @@ function sheetCells() {
   const cells = [];
   for (const [team, helmet, gunName] of SHEET_TEAMS) {
     const id = WEAPON_ID[gunName], g = gun(gunName);
-    const mine = new SkinnedMesh(gl, buildPlayer(team, helmet, SHEET_LOD)), others = new SkinnedMesh(gl, buildPlayer(team, helmet, SHEET_OTHER));
+    const mine = new SkinnedMesh(gl, buildPlayer(team, helmet, SHEET_LOD, VARIANT)), others = new SkinnedMesh(gl, buildPlayer(team, helmet, SHEET_OTHER, VARIANT));
     const stand = settle(id, g.pts, 0), duck = settle(id, g.pts, 1);
     for (const [label, yaw, crouch, other] of SHEET_VIEWS) {
       const tag = document.createElement('div');

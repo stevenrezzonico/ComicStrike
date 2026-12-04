@@ -7,7 +7,7 @@ import { SkinnedRenderer, SkinnedMesh, SkinnedShadows, IDENTITY_SKIN, modelLight
 import { LED_AT } from '../models/guns.js';
 import { WEAPON_ID } from '../../shared/weapons.js';
 import { G_FLAGS } from './shaders.js';
-import { buildPlayer, HOLD_TIED, LOD_MID, LOD_FAR } from '../models/players.js';
+import { buildPlayer, variantOf, VARIANT_COUNT, HOLD_TIED, LOD_MID, LOD_FAR } from '../models/players.js';
 import { MAX_HOSTAGES, HS_IDLE, HS_CARRIED, HS_DEAD } from '../../shared/hostages.js';
 import { PlayerAnimator, holdOf, gunInHand, primeAnimator } from '../anim/playeranim.js';
 import { PLAYER_SKELETON as S, MAX_BONES } from '../anim/skeleton.js';
@@ -77,6 +77,12 @@ export class PlayerModels {
       [this.bodyCT, new SkinnedMesh(gl, buildPlayer('CT', false, LOD_MID))],
       [this.bodyCTHelmet, new SkinnedMesh(gl, buildPlayer('CT', true, LOD_MID))],
     ]);
+    // The other looks of each body (players.js VARIANTS), by variant: built one mesh at a time
+    // after the page's start (buildVariant, called from main between frames), the first look
+    // drawn until a variant's three levels are there.
+    this.bodies = { T: [this.bodyT], CT: [this.bodyCT], CTH: [this.bodyCTHelmet] };
+    this.pending = [];
+    for (let v = 1; v < VARIANT_COUNT; v++) for (const key of ['T', 'CT', 'CTH']) this.pending.push({ key, v, far: null, mid: null });
     this.level = new Uint8Array(MAX_PLAYERS + MAX_HOSTAGES); // each character's mesh level (LOD_*, with hysteresis)
     this.farLod = FAR_LOD; // r_lod_dist (0: always coarse)
     this.nearLod = NEAR_LOD; // r_lod_near (0: never the near mesh)
@@ -250,9 +256,8 @@ export class PlayerModels {
       this.weapon[id] = (alive || a.hold) && this.guns.mesh[weapon] ? weapon : 0; // (a bomb's victim standing till its front)
       this.silenced[id] = (ents[r + E_ANIM] & ANIM_SILENCED) !== 0;
       this.immune[id] = alive && (ents[r + E_ANIM] & ANIM_IMMUNE) !== 0;
-      this.body[id] = ents[r + E_TEAM] === TEAM_CT
-        ? (ents[r + E_ANIM] & ANIM_HELMET ? this.bodyCTHelmet : this.bodyCT)
-        : this.bodyT;
+      const looks = ents[r + E_TEAM] === TEAM_CT ? (ents[r + E_ANIM] & ANIM_HELMET ? this.bodies.CTH : this.bodies.CT) : this.bodies.T;
+      this.body[id] = looks[variantOf(id)] || looks[0];
 
       // Model matrix: yaw about z at the feet.
       const yr = yaw * Math.PI / 180, c = Math.cos(yr), s = Math.sin(yr), m = this.model, o = id * 16;
@@ -481,6 +486,24 @@ export class PlayerModels {
     g[8] = ry * fz * s; g[9] = -rx * fz * s; g[10] = (rx * fy - ry * fx) * s; g[11] = 0;
     g[12] = px + fx * GLINT_OUT; g[13] = py + fy * GLINT_OUT; g[14] = pz + fz * GLINT_OUT; g[15] = 1;
     return g;
+  }
+
+  // Builds one mesh of the next variant still owed (its far, middle, then near one: ~5-20 ms);
+  // true while any is left.
+  buildVariant() {
+    const j = this.pending[0];
+    if (!j) return false;
+    const mesh = (level) => new SkinnedMesh(this.gl, buildPlayer(j.key === 'T' ? 'T' : 'CT', j.key === 'CTH', level, j.v));
+    if (!j.far) j.far = mesh(LOD_FAR);
+    else if (!j.mid) j.mid = mesh(LOD_MID);
+    else {
+      const near = mesh(0);
+      this.farOf.set(near, j.far);
+      this.midOf.set(near, j.mid);
+      this.bodies[j.key][j.v] = near;
+      this.pending.shift();
+    }
+    return this.pending.length > 0;
   }
 
   // The mesh for character `slot` (players, then hostages) with its feet at m: `mesh` (the

@@ -15,6 +15,9 @@ import { TEAM_CT } from '../../shared/player.js';
 // Rig frame (x forward, y left, z up) -> eye space (right, up, back).
 const RIG_TO_EYE = new Float32Array([0, 0, -1, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1]);
 
+// The meshes' keys by team and look (players.js VARIANTS): strings made once, not every frame.
+const LOOK_KEYS = { T: ['T', 'T1', 'T2'], CT: ['CT', 'CT1', 'CT2'] };
+
 export class Viewmodel {
   // guns: GunMeshes.
   constructor(gl, guns) {
@@ -30,25 +33,26 @@ export class Viewmodel {
     this.tmp = new Float32Array(16);
     this.tmp2 = new Float32Array(16);
     this.tmp3 = new Float32Array(16);
-    this.arms = { T: new SkinnedMesh(gl, buildArms('T')), CT: new SkinnedMesh(gl, buildArms('CT')) };
+    this.arms = { T: new SkinnedMesh(gl, buildArms('T')), CT: new SkinnedMesh(gl, buildArms('CT')) }; // 'T', 'CT', then 'T1'... (a variant's, at its first use)
     this.handMeshes = new Map(); // 'T L 1.9 1.5' -> SkinnedMesh
-    this.handsOf = { T: [], CT: [] }; // per weapon id: [left, right] SkinnedMesh
+    this.handsOf = {}; // look ('T', 'CT1') -> per weapon id: [left, right] SkinnedMesh
     // team -> the open left hand (shielding the eyes from a flashbang), built now: building it
     // on the first flashbang added to that frame's hitch.
     this.openLeft = { T: new SkinnedMesh(gl, buildHand('T', FLAT_CURL, true)), CT: new SkinnedMesh(gl, buildHand('CT', FLAT_CURL, true)) };
   }
 
-  // The two hand meshes for weapon `id`, fitted to what they hold (built once).
-  hands(team, id) {
-    let h = this.handsOf[team][id];
+  // The two hand meshes for weapon `id` in a team's look, fitted to what they hold (built once).
+  hands(team, variant, id) {
+    const look = LOOK_KEYS[team][variant], of = this.handsOf[look] || (this.handsOf[look] = []);
+    let h = of[id];
     if (h) return h;
     const curls = this.guns.curlsOf(id);
     h = curls.map((c, s) => {
-      const key = `${team} ${s} ${c.cy.toFixed(2)} ${c.r.toFixed(2)}`;
-      if (!this.handMeshes.has(key)) this.handMeshes.set(key, new SkinnedMesh(this.gl, buildHand(team, c, s === 0)));
+      const key = `${look} ${s} ${c.cy.toFixed(2)} ${c.r.toFixed(2)}`;
+      if (!this.handMeshes.has(key)) this.handMeshes.set(key, new SkinnedMesh(this.gl, buildHand(team, c, s === 0, variant)));
       return this.handMeshes.get(key);
     });
-    this.handsOf[team][id] = h;
+    of[id] = h;
     return h;
   }
 
@@ -56,7 +60,7 @@ export class Viewmodel {
   // pitch, yaw, roll (degrees, about the hands), mirror (the left hand), flash, tossId / toss: a dropped weapon
   // flying out of the hand and its rig-frame matrix }; light: rgb from the map at the
   // player; team: the player's team; silencerOn: the M4A1-S / USP-S wear theirs.
-  draw(weaponId, aspect, va, anim, light, team, silencerOn = true) {
+  draw(weaponId, aspect, va, anim, light, team, silencerOn = true, variant = 0) {
     const gun = this.guns.meshOf(weaponId, silencerOn, this.own);
     if (!gun) return;
     const gl = this.gl, r = this.renderer;
@@ -67,10 +71,11 @@ export class Viewmodel {
     gl.clear(gl.DEPTH_BUFFER_BIT); // never clip into walls
     r.begin(this.proj);
     if (anim.mirror) gl.frontFace(gl.CW); // a mirror turns the winding over (end() restores it)
-    const look = team === TEAM_CT ? 'CT' : 'T', hands = this.hands(look, weaponId);
-    r.draw(this.arms[look], this.rig, va.pose.skin, light);
+    const base = team === TEAM_CT ? 'CT' : 'T', look = LOOK_KEYS[base][variant], hands = this.hands(base, variant, weaponId);
+    const arms = this.arms[look] || (this.arms[look] = new SkinnedMesh(gl, buildArms(base, variant)));
+    r.draw(arms, this.rig, va.pose.skin, light);
     if (va.blind > 0.45) { // shielding the eyes: an open hand
-      r.draw(this.openLeft[look], this.rig, va.pose.skin, light);
+      r.draw(this.openLeft[base], this.rig, va.pose.skin, light); // (the first look's: a moment's white-out)
     } else r.draw(hands[0], this.rig, va.pose.skin, light);
     r.draw(hands[1], this.rig, va.pose.skin, light);
     r.draw(gun, multiply(this.tmp, this.rig, va.gun), va.gunSkin, light);

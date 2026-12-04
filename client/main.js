@@ -58,6 +58,7 @@ import { Decals } from './gl/decals.js';
 import { Debris } from './gl/debris.js';
 import { Players } from './gl/players.js';
 import { PlayerModels } from './gl/playermodels.js';
+import { variantOf } from './models/players.js';
 import { GunMeshes } from './gl/gunmeshes.js';
 import { buildGun } from './models/guns.js';
 import { KillIcons } from './killicons.js';
@@ -215,6 +216,11 @@ const killIcons = new KillIcons((name) => buildGun(name).mesh.positions, WEAPONS
 killIcons.prepare();
 const loadout = new LoadoutPanel(document.getElementById('hud-loadout'), killIcons); // the HUD's weapon column
 const models = new PlayerModels(renderer.gl, guns);
+// (the other looks of the bodies, a mesh every 40 ms from half a second in: the page's start pays
+// for the first look only, and the start menu is up while the rest are made)
+setTimeout(function more() {
+  if (models.buildVariant()) setTimeout(more, 40);
+}, 500);
 const fx = new GrenadeFx(renderer.gl, guns);
 onNewGame(() => fx.clear());
 models.pass = PASS.MODELS; // its GPU time apart from the effects' (cl_showfps 3)
@@ -2236,6 +2242,7 @@ function draw(now, dt) {
   weaponView.hidden = dead && !inEyes;
   const target = spectator.target * E_FIELDS;
   weaponView.team = inEyes ? interp[target + E_TEAM] : player.team;
+  weaponView.variant = variantOf(inEyes ? spectator.target : Math.max(0, selfId)); // (the sleeves of the body the others see)
   // The held weapon is lit by the map under the player, eased like other models.
   if (inEyes) {
     lightAt[0] = interp[target + E_X];

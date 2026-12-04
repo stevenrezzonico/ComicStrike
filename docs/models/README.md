@@ -696,3 +696,44 @@ Checked in the viewer: the CT crouched from the side and from behind, kneeling t
 the side and from behind, standing from behind, running from the side; the T crouched from the
 side and standing from the front. Not looked at: the hostage, the far mesh, a collapsed body,
 anything in a game.
+
+## Phase 7: variants
+
+A team was one man five times. Each team now has three looks (`VARIANTS`, `lookOf`,
+`variantOf` in `client/models/players.js`): the first the one before, the others the same kit
+in other colors of real-world gear.
+
+| | look 0 | look 1 | look 2 |
+|---|---|---|---|
+| T | olive jacket, tan trousers | brown jacket, olive trousers, a darker skin | sand jacket, dark brown trousers, a dark skin |
+| CT | charcoal carrier, black gloves and boots | carrier, pouches, pads, helmet and ear cups in ranger green | coyote gloves and boots, a lighter shirt |
+
+- **Colors only.** The shapes, bones, hit boxes and triangle counts are one set (a test compares
+  the bytes: only color bytes differ), so every geometry test covers every look, and a look is
+  the same on the near, middle and far meshes: nothing appears at a mesh switch.
+- **The team's read stays.** The T's red wrap and tan-to-brown cloth, the CT's navy and dark
+  carrier: checked on the 60 px sheets (`players.html?sheet=60&variant=1`).
+- **Ink ids.** A look's colors make ids of their own, so the zone test runs for every look; it
+  moved the coyote gloves' blue a 255th and the lighter shirt's by one (two parts that share an
+  id have no line between them).
+- **Who gets which.** `variantOf(id)`: the player's slot modulo 3, on the client; nothing is
+  sent. Five players of a team get all three whether their slots are a block or every other
+  one. The hostage has one look.
+- **First person.** The sleeves, gloves and fingers are the same look's (`buildArms` and
+  `buildHand` take the variant; a look's arms and hands are built at their first use, as each
+  gun's hands are), through a spectated player's eyes too.
+- **When they are built.** The page's start builds the first look only, as before. The other 18
+  meshes (two looks, three levels, the CT with and without his helmet) are built one every
+  40 ms from half a second in (`PlayerModels.buildVariant`: 5-20 ms each), while the start menu
+  is up; a player whose look is not there yet is drawn in the first one.
+
+Bench (the nine bots 300 units off, a mix of looks): models / world 0.63 middle, 0.71 near,
+0.28 far, as before within its noise. The first look's meshes are the same bytes as before.
+
+Checked: the three looks of both teams in the viewer from the front and behind, the 60 px
+sheets, a 5v5 practice's row of bots (all six looks in it), the first-person arms with looks
+1 and 2 forced (the T's sand sleeve with the knife, the CT's coyote glove on a pistol). Known
+limit: the open hand that shields the eyes from a flashbang is always the first look's. Not
+looked at: spectating through a variant's eyes, a game entered by its
+address at once (the 18 builds then fall in its first two seconds).
+

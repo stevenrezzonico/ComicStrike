@@ -57,6 +57,27 @@ const H_LOOK = {
   boots: [0.22, 0.16, 0.11], belt: [0.18, 0.13, 0.09], cap: [0.22, 0.16, 0.1],
 };
 export const LOOKS = { T: T_LOOK, CT: CT_LOOK, H: H_LOOK };
+// Variants (2026-12-04): a team's players are not one man five times. Each team has
+// VARIANT_COUNT looks, the first the one above, the others the same kit in other colors of
+// real-world gear, so the shapes, bones and hit boxes are one set and a variant is told apart
+// at any distance and on every mesh level: the T in a brown jacket over olive trousers, or a
+// sand jacket over dark brown ones, each with his own skin (the eye slit, the fingers); the CT
+// with his carrier, pouches, pads and helmet in ranger green, or with coyote gloves and boots
+// and a lighter shirt. The T's red wrap and the CT's navy stay: a team reads by them.
+// variantOf(id) gives a player's by his slot (client-side: nothing is sent); the first-person
+// arms take the same look (client/models/arms.js).
+const VARIANTS = {
+  T: [null, { jacket: [0.37, 0.28, 0.2], shirt: [0.37, 0.28, 0.2], pants: [0.38, 0.4, 0.29], skin: [0.62, 0.45, 0.33] },
+    { jacket: [0.56, 0.49, 0.36], shirt: [0.56, 0.49, 0.36], pants: [0.34, 0.28, 0.23], skin: [0.45, 0.31, 0.23] }],
+  CT: [null, { vest: [0.2, 0.235, 0.17], pads: [0.2, 0.225, 0.17], pouch: [0.25, 0.28, 0.2], helmet: [0.25, 0.28, 0.21], cups: [0.22, 0.25, 0.19] },
+    { gloves: [0.44, 0.37, 0.275], boots: [0.36, 0.29, 0.21], jacket: [0.28, 0.32, 0.404], shirt: [0.28, 0.32, 0.404] }],
+};
+export const VARIANT_COUNT = 3;
+export const variantOf = (id) => id % VARIANT_COUNT;
+export const lookOf = (team, variant = 0) => {
+  const L = LOOKS[team] || T_LOOK, v = VARIANTS[team] && VARIANTS[team][variant];
+  return v ? { ...L, ...v } : L;
+};
 export { SKIN };
 
 const B = (name) => S.bone(name);
@@ -419,9 +440,9 @@ export const LOD_NEAR = 0, LOD_MID = 1, LOD_FAR = 2;
 
 // team: 'T', 'CT' or 'H' (hostage); helmet: CTs show a helmet only when they own one;
 // level: LOD_NEAR, LOD_MID or LOD_FAR.
-export function buildPlayer(team, helmet = false, level = LOD_NEAR) {
+export function buildPlayer(team, helmet = false, level = LOD_NEAR, variant = 0) {
   const coarse = level === LOD_FAR, close = level === LOD_NEAR;
-  const L = LOOKS[team] || T_LOOK;
+  const L = lookOf(team, variant), skin = L.skin || SKIN;
   const b = new MeshBuilder().bevel(0.3);
   const fine = !coarse;
   const kit = team === 'CT' && fine; // the CT's gear: carrier(), headGear() and the parts marked below
@@ -484,7 +505,7 @@ export function buildPlayer(team, helmet = false, level = LOD_NEAR) {
     eyes(65.1, 4.8);
   } else { // a face cover with an eye slit
     if (!kit) { // (the CT's slit and eyes are behind his goggles)
-      b.color(SKIN).push().translate(4.3, 0, 64.9).scale(0.7, 2.7, 0.85).sphere(1, sg(12), coarse ? 3 : 6).pop();
+      b.color(skin).push().translate(4.3, 0, 64.9).scale(0.7, 2.7, 0.85).sphere(1, sg(12), coarse ? 3 : 6).pop();
       eyes(64.95, 4.95, 0.55); // (the brows inside the slit)
     }
     if (team === 'T') { // the shemagh: a muffle over the mouth, a knot and its tail at the back
@@ -547,7 +568,7 @@ export function buildPlayer(team, helmet = false, level = LOD_NEAR) {
       m.sweep([{ at: [0.1, -0.05, -0.05], a: 1.1, b: 0.5, n: 3 }, { at: [1.6, -0.05, -0.05], a: 1.4, b: 0.6, n: 3 },
         { at: [3.3, -0.05, -0.05], a: 1.5, b: 0.55, n: 3 }], 6, [0, 1, 0]);
       m.rbox(1.4, 2.0, 2.5, 0.7, 0.15, 0.7, 0.1, 1); // the heel of the hand, out of the cuff, behind the grip
-      const bare = team === 'T' ? finish(SKIN, FINISH.SKIN) : L.gloves; // (the T's gloves are fingerless)
+      const bare = team === 'T' ? finish(skin, FINISH.SKIN) : L.gloves; // (the T's gloves are fingerless)
       HAND_JOINTS.fingers.forEach((p, i) => {
         const r = HAND_JOINTS.radius[i];
         segment(m.color(L.gloves), p[0], p[1], r, 1, 5);

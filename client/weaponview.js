@@ -28,6 +28,7 @@ export class WeaponView {
     this.guns = guns;
     this.animator = new ViewAnimator();
     this.team = 0; // the player's team (arms)
+    this.variant = 0; // and his look (client/models/players.js variantOf)
     this.light = new Float32Array([1, 1, 1]); // map light at the player (main keeps it current)
     this.crosshair = new Crosshair(gl, cv);
     this.cv = cv;
@@ -106,7 +107,7 @@ export class WeaponView {
       a.tossId = this.tossPose(time, a.toss);
       this.lastId = id;
       this.lastGun.set(va.gun);
-      this.viewmodel.draw(id, aspect, va, a, this.light, this.team, silenced(ws, ws.f[WS_ACTIVE]));
+      this.viewmodel.draw(id, aspect, va, a, this.light, this.team, silenced(ws, ws.f[WS_ACTIVE]), this.variant);
     }
 
     // Dynamic crosshairs open up with the real bullet cone (inaccuracy + spread).
