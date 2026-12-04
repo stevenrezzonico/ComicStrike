@@ -43,11 +43,12 @@ Deno.test('comic: every G-buffer shader writes all three targets through gbuffer
     const main = src.slice(src.indexOf('void main()'));
     assert.doesNotMatch(main, /\.a & G_|uvec4/, 'the print reads depth texels through DTEX only');
   }
-  // The ink pass runs per G-buffer texel and reads the normals; the composite per canvas
-  // pixel: the depth and flags from the texel under it, the color plate and the ink
-  // filtered between texels at any other render scale (texel for texel at the canvas's).
+  // The ink pass runs per G-buffer texel (or, r_ink_lowres, per canvas pixel at the texel
+  // under it) and reads the normals; the composite per canvas pixel: the depth and flags from
+  // the texel under it, the color plate and the ink filtered between texels at any other
+  // render scale (texel for texel at the canvas's, and for an ink the canvas's size).
   const ink = INK_FS.slice(INK_FS.indexOf('void main()'));
-  assert.match(ink, /ivec2 p = ivec2\(gl_FragCoord\.xy\);/);
+  assert.match(ink, /ivec2 p = ivec2\(gl_FragCoord\.xy \* u_istep\);/);
   assert.match(ink, /ntex\(/);
   assert.match(ink, /o_ink = vec4\(edge/);
   // A far character's ring is as wide as the ink lines (in G-buffer texels).
@@ -57,9 +58,12 @@ Deno.test('comic: every G-buffer shader writes all three targets through gbuffer
   assert.match(comp, /ivec2\(frag \* u_gscale\)/);
   assert.match(comp, /bool exact = u_gscale\.x == 1\.0;/);
   assert.match(comp, /exact \? texelFetch\(u_albedo[^\n]*: textureLod\(u_albedo/); // filtered between texels off the exact scale, through the mipmaps over 2x
-  assert.match(comp, /exact \? texelFetch\(u_ink[^\n]*: textureLod\(u_ink/);
-  // Smooth ink (r_inkaa): only at the canvas's own scale, where the ink is not filtered.
-  assert.match(comp, /if \(exact && u_inkaa > 0\.0 && u_line > 0\.0\) edge = smoothInk\(p, edge\);/);
+  // The ink texel for texel at the canvas's own scale or when it is the canvas's size
+  // (r_ink_lowres), else filtered.
+  assert.match(comp, /bool inkExact = exact \|\| u_inklow > 0\.0;/);
+  assert.match(comp, /inkExact \? texelFetch\(u_ink, ip[^\n]*: textureLod\(u_ink/);
+  // Smooth ink (r_inkaa): only where the ink is read texel for texel, not filtered.
+  assert.match(comp, /if \(inkExact && u_inkaa > 0\.0 && u_line > 0\.0\) edge = smoothInk\(ip, edge\);/);
   const smooth = COMPOSITE_FS.slice(COMPOSITE_FS.indexOf('float smoothInk('), COMPOSITE_FS.indexOf('void main()'));
   assert.match(smooth, /if \(m >= 1\.0\) return m;/, 'a pixel on a line keeps its ink, with no fetches');
   assert.equal((smooth.match(/inkOf\(/g) || []).length, 4, 'the four direct neighbors');

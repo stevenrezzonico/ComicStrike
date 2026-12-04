@@ -36,9 +36,9 @@ const MARK_WEIGHT = 0.4;
 const U1 = new Float32Array(1), U2 = new Float32Array(2), U3 = new Float32Array(3), U4 = new Float32Array(4);
 
 const COMPOSITE_UNIFORMS = ['u_albedo', 'u_depth', 'u_ink', 'u_res', 'u_gscale', 'u_line', 'u_dot', 'u_zoom',
-  'u_bands', 'u_lift', 'u_style', 'u_calm', 'u_soft', 'u_dead', 'u_fog', 'u_sight', 'u_inkaa', 'u_mapfog',
+  'u_bands', 'u_lift', 'u_style', 'u_calm', 'u_soft', 'u_dead', 'u_fog', 'u_sight', 'u_inkaa', 'u_inklow', 'u_mapfog',
   'u_blast', 'u_blastR', 'u_blastK', 'u_invViewProj', 'u_eye'];
-const INK_UNIFORMS = ['u_normal', 'u_depth', 'u_line', 'u_gscale', 'u_zoom'];
+const INK_UNIFORMS = ['u_normal', 'u_depth', 'u_line', 'u_gscale', 'u_istep', 'u_zoom'];
 // The media the camera can be in (COMPOSITE_FS u_fog, u_sight): a tone, an e-fold in
 // units, the share of it over the first-person view. Water's tone is the map's own.
 const VIEW_TINT = 0.25; // a liquid over the first-person view
@@ -59,6 +59,12 @@ export function fogOf(entities) {
   const ch = (i) => (Number.isFinite(c[i]) ? Math.min(Math.max(c[i], 0), 255) / 255 : 0.75);
   return [ch(0), ch(1), ch(2), Math.min(density, 0.01)];
 }
+
+// Whether the ink pass runs once a canvas pixel (r_ink_lowres `on`) at render scale `s` with
+// anti-aliasing mode `aa`: from 2x up (a quarter of its fetches at 2x; the lines lose some of
+// the supersampling's smoothing), and not with FXAA, SMAA or TAA, whose passes work on the
+// ink at the G-buffer's resolution.
+export const lowInkAt = (on, s, aa) => on && s >= 2 - 1e-6 && (aa === AA.OFF || aa === AA.CORNERS);
 
 // The render scale the GPU can hold for a w x h canvas: at most `scale`, within the largest
 // texture side and `maxPixels` texels.
@@ -149,10 +155,11 @@ export class Renderer {
     // blast: the bomb's shockwave (client/bombfx.js BombFx: its center, front, kill ranges,
     // marks, dome and impact frame), painted while its marks show; null: none.
     this.style = {
-      comic: true, ink: 1, dots: 0, bands: 0, lift: 0.3, calm: 0, soft: false, aa: AA.CORNERS, dead: 0, smoke: 0,
+      comic: true, ink: 1, inkLow: false, dots: 0, bands: 0, lift: 0.3, calm: 0, soft: false, aa: AA.CORNERS, dead: 0, smoke: 0,
       liquid: 0, blast: null,
     };
     // The last render's camera (unjittered), for the composite's world positions.
+    this.lowInk = false; // the ink at the canvas's resolution this frame (resize)
     this.invViewProj = new Float32Array(16);
     this.eye = new Float32Array(3);
     this.waterFog = [0.2, 0.33, 0.36, WATER_SIGHT, VIEW_TINT]; // set per map (loadMap)
@@ -290,7 +297,8 @@ export class Renderer {
     this.capped = s < scale - 1e-6;
     const gw = Math.max(1, Math.round(w * s)), gh = Math.max(1, Math.round(h * s));
     if (gw !== this.gbuf.width || gh !== this.gbuf.height) changed = true;
-    this.gbuf.resize(gw, gh, s > 2 + 1e-6, aa === AA.TAA);
+    this.lowInk = lowInkAt(this.style.inkLow, s, aa);
+    this.gbuf.resize(gw, gh, s > 2 + 1e-6, aa === AA.TAA, this.lowInk ? w : gw, this.lowInk ? h : gh);
     if (changed) this.timer.reset(); // the GPU's work per frame changed: its readings start over
     return w / h;
   }
@@ -480,6 +488,8 @@ export class Renderer {
       gl.uniform1fv(k.u_line, U1);
       U1[0] = gscale;
       gl.uniform1fv(k.u_gscale, U1);
+      U1[0] = this.lowInk ? gscale : 1;
+      gl.uniform1fv(k.u_istep, U1);
       U1[0] = this.zoom;
       gl.uniform1fv(k.u_zoom, U1);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -489,7 +499,7 @@ export class Renderer {
     this.timer.mark(PASS.PRINT);
     // Over 2x the color plate and the ink are read through their mipmaps (a box filter over
     // the texels under each pixel; LINEAR alone reads 4 of them and aliases).
-    if (this.gbuf.mips) this.gbuf.buildMips(plates.albedo, line > 0 ? plates.ink : null);
+    if (this.gbuf.mips) this.gbuf.buildMips(plates.albedo, line > 0 && !this.lowInk ? plates.ink : null);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, plates.albedo);
     gl.activeTexture(gl.TEXTURE3);
@@ -532,6 +542,7 @@ export class Renderer {
       gl.uniform2f(c.u_sight, fog[3], fog[4]);
     }
     gl.uniform1f(c.u_inkaa, st.aa === AA.CORNERS ? 1 : 0);
+    gl.uniform1f(c.u_inklow, this.lowInk ? 1 : 0);
     gl.uniform4fv(c.u_mapfog, this.mapFog);
     const b = st.blast;
     if (b !== null && b.marks > 0) {

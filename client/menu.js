@@ -79,6 +79,7 @@ const TABS = [
     ['section', null, 'Resolution'],
     ['toggle', 'r_dynres', 'Automatic resolution (keeps 60 fps)'],
     ['select', 'r_inkaa', 'Anti-aliasing', ['Off', 'Smooth corners', 'FXAA', 'SMAA', 'TAA']],
+    ['toggle', 'r_ink_lowres', 'Faster ink (lines at screen resolution when supersampling)'],
     ['slider', 'mat_viewportscale', 'Render resolution (most; over 1: supersampling)', 0.5, 8, 0.05],
     ['select', 'r_hidpi', 'High-DPI screens', ['Page pixels', 'Sharp (screen pixels)']],
     ['toggle', 'r_lowlatency', 'Low-latency display (may tear; takes effect on reload)'],

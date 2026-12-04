@@ -100,6 +100,7 @@ export function createConsole(print) {
   add('r_halftone_style', 1, 'Shade dots: 0 bold, 1 soft (finer, paler, less ink)', 0, 1);
   add('r_crosshair_clearzone', 0, 'Dots melt into flat tone round the crosshair: size of that zone (0: off)', 0, 3);
   add('r_inkaa', 1, 'Anti-aliasing besides supersampling: 0 off, 1 smooth corners (at the full render resolution the steps of a slanted line get grey corners), 2 FXAA on the ink, 3 SMAA on the ink, 4 TAA (the colors and ink blended over frames; what moves gets SMAA)', 0, 4);
+  add('r_ink_lowres', 1, 'Ink worked out once a screen pixel instead of once a scene pixel when the render resolution is 2 or more (a quarter of the ink pass at 2; the lines lose some of the smoothing supersampling gives; not with FXAA, SMAA or TAA)', 0, 1);
   add('mat_viewportscale', 2, 'Render resolution of the scene, relative to the window (the most r_dynres uses; over 1 supersamples: smoother edges and lines, for a strong GPU; capped by the GPU and r_supersample_max); the dots are always printed at the window resolution', 0.25, 8);
   add('r_supersample_max', 64, 'Supersampling: the most megapixels the scene is rendered at (the GPU memory it takes: ~15 bytes a pixel)', 1, 512);
   add('r_dynres', 0, 'Automatic render resolution: lowers the scene resolution while frames come late (under 60 fps), raises it again when they keep up', 0, 1);

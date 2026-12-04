@@ -13,8 +13,9 @@
 // prints the world, sky, ink and print passes per map, at render scale SCALE (2), with
 // world / print, sky / print and ink / print, the numbers to compare (the print pass reads
 // the G-buffer once a pixel whatever lies in it; absolute times drift ~3x between runs).
-// EDGE (the browser), SERVER (http://127.0.0.1:27015), SCALE and SHOT (the sheets' render scale,
-// 2) can be set in the environment.
+// EDGE (the browser), SERVER (http://127.0.0.1:27015), SCALE, SHOT (the sheets' render scale,
+// 2) and CMDS (console commands run before the views, e.g. a setting to compare) can be set
+// in the environment.
 
 import { parseBSP, teamSpawns } from '../shared/bsp.js';
 import { CollisionWorld, traceHull, HULL_POINT, Trace } from '../shared/trace.js';
@@ -109,6 +110,7 @@ try {
     await exec('sv_pausable 0');
     await sleep(2500);
     await exec(`mat_viewportscale ${Deno.env.get('SHOT') || 2}; cl_drawhud 0; noclip`);
+    if (Deno.env.get('CMDS')) await exec(Deno.env.get('CMDS'));
     await run(`document.getElementById('menu').style.visibility = 'hidden'`); // (the pause menu: no mouse here)
     const parts = [];
     for (const [x, y, z, yaw] of views) {

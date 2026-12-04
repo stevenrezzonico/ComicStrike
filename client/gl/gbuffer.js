@@ -35,13 +35,18 @@ export class GBuffer {
   // mips: the color plate and the ink get full mip chains (supersampling over 2x: the
   // composite reads them through `textureLod`, a box filter over the texels under a pixel).
   // marks: the ink target keeps INK_FS's moving mark in g (TAA; else R8, a byte less).
-  resize(w, h, mips = false, marks = false) {
-    if (w === this.width && h === this.height && mips === this.mips && marks === this.marks) return;
+  // iw, ih: the ink target's size, the G-buffer's unless the ink runs at the canvas's
+  // (r_ink_lowres; then one level, read texel for texel).
+  resize(w, h, mips = false, marks = false, iw = w, ih = h) {
+    if (w === this.width && h === this.height && mips === this.mips && marks === this.marks && iw === this.inkW &&
+      ih === this.inkH) return;
     const gl = this.gl;
     this.width = w;
     this.height = h;
     this.mips = mips;
     this.marks = marks;
+    this.inkW = iw;
+    this.inkH = ih;
     const levels = mips ? 1 + Math.floor(Math.log2(Math.max(w, h))) : 1;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fb);
     for (let i = 0; i < 3; i++) {
@@ -70,8 +75,9 @@ export class GBuffer {
     if (this.ink) gl.deleteTexture(this.ink);
     const ink = this.ink = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, ink);
-    gl.texStorage2D(gl.TEXTURE_2D, levels, marks ? gl.RG8 : gl.R8, w, h);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+    const own = iw === w && ih === h;
+    gl.texStorage2D(gl.TEXTURE_2D, own ? levels : 1, marks ? gl.RG8 : gl.R8, iw, ih);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mips && own ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -99,7 +105,7 @@ export class GBuffer {
   beginInk() {
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.inkFb);
-    gl.viewport(0, 0, this.width, this.height);
+    gl.viewport(0, 0, this.inkW, this.inkH);
   }
 
   // Binds it for drawing and clears the depth (the color targets get overwritten whole).

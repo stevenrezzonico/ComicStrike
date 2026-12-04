@@ -92,4 +92,19 @@ the two neighbors' normals from the center texel instead (wrong lines, a measure
 is spread over every fetch and its tests; no change that keeps the picture the same comes
 near a tenth, so the ink shader stays as it is. What would: running the ink at the canvas's
 resolution instead of the G-buffer's when the render scale is 2 or more (a quarter of the
-texels at 2), at the price of the supersampled lines' smoothing. Not done without a yes.
+texels at 2), at the price of the supersampled lines' smoothing.
+
+### Phase 4b: the ink once a screen pixel (`r_ink_lowres`, on by default)
+
+From render scale 2 up, the ink pass now runs once a canvas pixel, reading the G-buffer
+texel under it with the same line spacing in texels (`u_istep` in `INK_FS`), into an ink
+target the canvas's size that the composite reads texel for texel, with the corner smoothing
+(`r_inkaa` 1) on it. Under 2x (r_dynres stepping down) and with FXAA, SMAA or TAA, whose
+passes work on the ink at the G-buffer's resolution, it runs per texel as before
+(`lowInkAt`, renderer.js). Alternated twice on de_dust2 and cs_italy: ink 1.33-1.43 ms to
+0.60-0.64, print 0.57-0.61 to 0.67-0.73 (the corner smoothing's four fetches now run), so
+about 0.65 ms a drawing less, an eighth of the GPU frame at the default scale; all eight
+maps: ink / print 0.84-0.90 against 2.19-2.46. The lines lose a little of the supersampled
+smoothing: slanted lines step by a screen pixel with grey corners where they were a smooth
+ramp (`inkres-lines.png`: de_inkwell, 4x, before over after; `inkres-players.png`: bots at
+the CT spawn, before left, after right). The Video tab's "Faster ink" turns it off.

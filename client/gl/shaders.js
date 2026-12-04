@@ -909,12 +909,13 @@ uniform sampler2D u_normal;
 uniform sampler2D u_depth;
 uniform float u_line;   // ink line spacing (canvas px); 0: no lines
 uniform float u_gscale; // G-buffer texels per canvas pixel
+uniform float u_istep;  // G-buffer texels per ink texel: 1, or u_gscale (r_ink_lowres)
 uniform float u_zoom;   // 90 / fov: distance fades follow the scope
 out vec4 o_ink;
 ${GBUFFER_CONSTS}
 ${INK_COMMON}
 void main() {
-  ivec2 p = ivec2(gl_FragCoord.xy);
+  ivec2 p = ivec2(gl_FragCoord.xy * u_istep);
   gsize = textureSize(u_depth, 0);
   DTEX Dp = dtex(p);
   uint fl = flagsOf(Dp);
@@ -1048,6 +1049,7 @@ uniform vec4 u_fog;   // the medium the camera is in (a smoke cloud, water, slim
 uniform vec2 u_sight; // its e-fold (units), and how much it tints the first-person view
 uniform vec4 u_mapfog; // the map's env_fog: its color and density (GL_EXP2; 0: none)
 uniform float u_inkaa; // 1: smooth the lines at the canvas's own render scale (r_inkaa)
+uniform float u_inklow; // 1: the ink is the canvas's size (r_ink_lowres): read texel for texel
 uniform vec4 u_blast;  // the bomb's shockwave (client/bombfx.js): its center, the front's radius
 uniform vec4 u_blastR; // the farthest it kills through kevlar, without, the farthest it hurts; the marks' strength (0: none)
 uniform vec3 u_blastK; // the impact frame (0..1), the dome's strength (0..1), a pixel's width at depth 1 (units)
@@ -1065,7 +1067,7 @@ ${DEPTH_READ}
 // ink (a blur faded a 1 px line to a quarter), and a pixel beside a straight line, with
 // ink on one side only, stays paper: straight lines are untouched. Four R8 fetches, only
 // off the lines' own pixels.
-float inkOf(ivec2 p) { return texelFetch(u_ink, cl(p), 0).r; }
+float inkOf(ivec2 p) { return texelFetch(u_ink, clamp(p, ivec2(0), textureSize(u_ink, 0) - 1), 0).r; }
 float smoothInk(ivec2 p, float m) {
   if (m >= 1.0) return m;
   float n = inkOf(p + ivec2(0, 1)), s = inkOf(p - ivec2(0, 1)), e = inkOf(p + ivec2(1, 0)), w = inkOf(p - ivec2(1, 0));
@@ -1140,8 +1142,10 @@ void main() {
     o_color = vec4(alb * mix(0.3, 1.15, light), 1.0);
     return;
   }
-  float edge = u_line > 0.0 ? (exact ? texelFetch(u_ink, p, 0).r : textureLod(u_ink, frag / u_res, lod).r) : 0.0;
-  if (exact && u_inkaa > 0.0 && u_line > 0.0) edge = smoothInk(p, edge);
+  bool inkExact = exact || u_inklow > 0.0;
+  ivec2 ip = exact ? p : ivec2(frag);
+  float edge = u_line > 0.0 ? (inkExact ? texelFetch(u_ink, ip, 0).r : textureLod(u_ink, frag / u_res, lod).r) : 0.0;
+  if (inkExact && u_inkaa > 0.0 && u_line > 0.0) edge = smoothInk(ip, edge);
   vec3 col;
   float size = max(u_dot, 1.0) * (1.0 - 0.25 * u_soft);
   // Round the crosshair the dots melt into their own average tone (same brightness, no
