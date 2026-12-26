@@ -117,6 +117,9 @@ async function start({ map, mode, players: n, difficulty, armoury = true, bytes 
     }, `${name} <name>: switches to another map`);
   }
   players = n;
+  // The bots' navigation now, while the page still loads: built with the first bot, it held
+  // this thread 0.1-0.4 s just after the player joined.
+  if (n) host.game.bots.ensureNav();
   loop();
   postMessage({ type: 'ready', rcon, names: host.con.catalog() }); // names: the console's suggestions
 }

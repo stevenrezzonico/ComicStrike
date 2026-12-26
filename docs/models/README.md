@@ -723,9 +723,9 @@ in other colors of real-world gear.
   `buildHand` take the variant; a look's arms and hands are built at their first use, as each
   gun's hands are), through a spectated player's eyes too.
 - **When they are built.** The page's start builds the first look only, as before. The other 18
-  meshes (two looks, three levels, the CT with and without his helmet) are built one every
-  40 ms from half a second in (`PlayerModels.buildVariant`: 5-20 ms each), while the start menu
-  is up; a player whose look is not there yet is drawn in the first one.
+  meshes (two looks, three levels, the CT with and without his helmet) are built in a
+  worker (`client/meshworker.js`; 5-40 ms each on a laptop, `PlayerModels.addBody` takes them), and
+  so are a look's hands for every weapon once it is first drawn; a player whose look is not there yet is drawn in the first one.
 
 Bench (the nine bots 300 units off, a mix of looks): models / world 0.63 middle, 0.71 near,
 0.28 far, as before within its noise. The first look's meshes are the same bytes as before.

@@ -54,13 +54,13 @@ import { DemoRecorder, DemoPlayer, decodeDemo, fillRecorderRow, restoreRing, dem
 import { saveDemo, loadDemo, listDemos, deleteDemo, downloadDemo } from './demostore.js';
 import { buildMapMesh } from './mapmesh.js';
 import { Renderer, fogOf } from './gl/renderer.js';
+import { settlePrograms } from './gl/program.js';
 import { Decals } from './gl/decals.js';
 import { Debris } from './gl/debris.js';
 import { Players } from './gl/players.js';
 import { PlayerModels } from './gl/playermodels.js';
 import { variantOf } from './models/players.js';
 import { GunMeshes } from './gl/gunmeshes.js';
-import { buildGun } from './models/guns.js';
 import { KillIcons } from './killicons.js';
 import { LoadoutPanel } from './loadout.js';
 import { LOOK_GUNS, lookOf } from './models/looks.js';
@@ -212,15 +212,14 @@ const decals = new Decals(renderer.gl);
 const debris = new Debris(renderer.gl);
 const players = new Players(renderer.gl);
 const guns = new GunMeshes(renderer.gl); // every gun model, shared by first and third person
-const killIcons = new KillIcons((name) => buildGun(name).mesh.positions, WEAPONS); // the kill feed's
+const killIcons = new KillIcons((name) => guns.shapes[WEAPON_ID[name]].positions, WEAPONS); // the kill feed's
 killIcons.prepare();
 const loadout = new LoadoutPanel(document.getElementById('hud-loadout'), killIcons); // the HUD's weapon column
 const models = new PlayerModels(renderer.gl, guns);
-// (the other looks of the bodies, a mesh every 40 ms from half a second in: the page's start pays
-// for the first look only, and the start menu is up while the rest are made)
-setTimeout(function more() {
-  if (models.buildVariant()) setTimeout(more, 40);
-}, 500);
+// The other looks of the bodies, and the hands on every weapon once a look is drawn, built off
+// this thread.
+const meshWorker = new Worker(new URL('./meshworker.js', import.meta.url), { type: 'module' });
+meshWorker.onmessage = (e) => (e.data.body ? models.addBody(e.data) : weaponView.viewmodel.addHands(e.data));
 const fx = new GrenadeFx(renderer.gl, guns);
 onNewGame(() => fx.clear());
 models.pass = PASS.MODELS; // its GPU time apart from the effects' (cl_showfps 3)
@@ -257,6 +256,7 @@ onNewGame(() => {
   hurtSerial = -1;
 });
 const weaponView = new WeaponView(renderer.gl, FOV_Y, cv, guns);
+weaponView.viewmodel.worker = meshWorker;
 const input = new Input(canvas);
 const hud = new Hud((item) => { // a buy from the menu closes it
   buy(item);
@@ -657,6 +657,7 @@ function buildMap(name, buffer, untrusted, tf) {
   // The G-buffer is sized first: on the page's first map it had no attachments yet, and the
   // warm-up draws failed (GL_INVALID_FRAMEBUFFER_OPERATION, warming nothing).
   applyVideoSettings();
+  settlePrograms(); // (a shader that does not compile says so here, not at its first draw)
   renderer.gbuf.begin();
   decals.warm(renderer.gbuf);
   debris.warm();

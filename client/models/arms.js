@@ -84,6 +84,9 @@ export function buildArms(team, variant = 0) {
 
 // One hand holding `curl` (GRIP_CURL, FLAT_CURL or a fitted one), on its hand bone; left:
 // the left hand (the right one mirrored). team: 'T' or 'CT'.
+// Hands `s` (0 left, 1 right) with this key are alike: one mesh for the weapons that share it.
+export const handKey = (s, curl) => `${s} ${curl.cy.toFixed(2)} ${curl.r.toFixed(2)}`;
+
 export function buildHand(team, curl = GRIP_CURL, left = false, variant = 0) {
   const L = lookOf(team, variant);
   const skin = finish(L.skin || SKIN, FINISH.SKIN);
