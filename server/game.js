@@ -10,7 +10,7 @@ import { TICK_RATE, TICK_DT } from '../shared/constants.js';
 import { ARMS_RACE, DEMOLITION, armLevel } from '../shared/progression.js';
 import { modeOfRules, MODE } from '../shared/modes.js';
 import {
-  CollisionWorld, Trace, traceHull, hullFits, setBody, clearBodies, pointContents, entityContents, HULL_STAND, HULL_DUCK,
+  CollisionWorld, Trace, traceHull, lineClear, hullFits, setBody, clearBodies, pointContents, entityContents, HULL_STAND, HULL_DUCK,
   HULL_POINT, traceCost,
 } from '../shared/trace.js';
 import {
@@ -2485,13 +2485,12 @@ export class Game {
     const f = o.player.ps.f, ex = f[PS_ORIGIN], ey = f[PS_ORIGIN + 1], ez = f[PS_ORIGIN + 2] + eyeOffset(o.player.ps);
     const cp = Math.cos(o.pitch * DEG), vx = cp * Math.cos(o.yaw * DEG), vy = cp * Math.sin(o.yaw * DEG);
     const vz = -Math.sin(o.pitch * DEG);
-    const g = c.player.ps.f, tr = this.spotTrace;
+    const g = c.player.ps.f;
     for (let k = 0; k < 2; k++) { // head, then chest
       const x = g[PS_ORIGIN], y = g[PS_ORIGIN + 1], z = g[PS_ORIGIN + 2] + (k ? 0 : eyeOffset(c.player.ps));
       const dx = x - ex, dy = y - ey, dzz = z - ez, d = Math.hypot(dx, dy, dzz);
       if (d > 0 && (dx * vx + dy * vy + dzz * vz) / d < cone) continue; // outside their view
-      traceHull(this.world, HULL_POINT, ex, ey, ez, x, y, z, tr);
-      if (tr.fraction >= 1 && !this.grenades.smokeBetween(ex, ey, ez, x, y, z)) return true;
+      if (lineClear(this.world, ex, ey, ez, x, y, z) && !this.grenades.smokeBetween(ex, ey, ez, x, y, z)) return true;
     }
     return false;
   }

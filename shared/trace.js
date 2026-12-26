@@ -563,6 +563,25 @@ export function traceHull(world, hull, sx, sy, sz, ex, ey, ez, out) {
   return traceHullA(world, hull, setTA(sx, sy, sz, ex, ey, ez), out);
 }
 
+// Whether nothing solid lies on a line: traceHull(HULL_POINT) with fraction 1, but done at the
+// first thing in the way (most lines between two players end at a wall of the world, and on a
+// map with hundreds of brush entities those cost more than the world).
+export function lineClear(world, sx, sy, sz, ex, ey, ez) {
+  const A = setTA(sx, sy, sz, ex, ey, ez), t = entTrace;
+  traceEntityA(world, 0, HULL_POINT, A, t);
+  if (t.fraction < 1 || t.startsolid || t.allsolid) return false;
+  const x0 = Math.min(sx, ex), y0 = Math.min(sy, ey), z0 = Math.min(sz, ez);
+  const x1 = Math.max(sx, ex), y1 = Math.max(sy, ey), z1 = Math.max(sz, ez);
+  const ents = world.ents, B = world.bounds;
+  for (let i = 1, j = 6; i < ents.length; i++, j += 6) {
+    if (x0 > B[j + 3] || x1 < B[j] || y0 > B[j + 4] || y1 < B[j + 1] || z0 > B[j + 5] || z1 < B[j + 2]) continue;
+    if (ents[i].kind !== ENT_SOLID) continue;
+    traceEntityA(world, i, HULL_POINT, A, t);
+    if (t.fraction < 1 || t.startsolid || t.allsolid) return false;
+  }
+  return true;
+}
+
 export function traceHullA(world, hull, A, out) {
   const sx = A[0], sy = A[1], sz = A[2], ex = A[3], ey = A[4], ez = A[5];
   const hminx = HULL_MINS[hull * 3], hminy = HULL_MINS[hull * 3 + 1], hminz = HULL_MINS[hull * 3 + 2];
