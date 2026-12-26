@@ -1363,7 +1363,10 @@ void main() {
     float dark = mix(1.0 - light, min(1.0 - light, 0.35), farChar);
     // (A flat tone reads darker than the same tone in dots: the calm zone prints lighter.)
     float m = tone(frag, dark, size, TURN_SHADE, far) * (1.0 - 0.15 * calm);
-    vec3 base = alb * (0.84 + 0.16 * light);
+    // What the light falls on prints brighter than its color, a dark color more, white not at all
+    // (one factor: the hue stays): sun and shade read apart and dark corners stay as they are.
+    float lit = 1.0 + 0.6 * light * light * (1.0 - max(alb.r, max(alb.g, alb.b)));
+    vec3 base = alb * (0.84 + 0.16 * light) * lit;
     // Shade dots: a cool, darker print of the color, only a little ink even at full dark
     // (soft: paler still, and less ink); a far character's shade is its color, a bit darker.
     vec3 shade = mix(alb * vec3(0.52, 0.53, 0.62), base, 0.3 * u_soft);
