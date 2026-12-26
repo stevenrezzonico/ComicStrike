@@ -79,7 +79,7 @@ const TABS = [
     ['toggle', 'r_wallmarks', 'Marks on plaster walls'],
     ['toggle', 'r_playershadows', 'Sun shadows of players'],
     ['section', null, 'Resolution'],
-    ['toggle', 'r_dynres', 'Automatic resolution (keeps 60 fps)'],
+    ['toggle', 'r_dynres', 'Automatic smoothing (keeps 60 fps, never below native resolution)'],
     ['select', 'r_inkaa', 'Anti-aliasing', ['Off', 'Smooth corners', 'FXAA', 'SMAA', 'TAA']],
     ['toggle', 'r_ink_lowres', 'Faster ink (lines at screen resolution when supersampling)'],
     ['slider', 'mat_viewportscale', 'Render resolution (most; over 1: supersampling)', 0.5, 8, 0.05],

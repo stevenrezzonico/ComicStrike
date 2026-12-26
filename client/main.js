@@ -1685,7 +1685,7 @@ function dynresMemory() {
 function saveDynres() {
   dynresSaved = true;
   const m = dynresMemory();
-  m[screenKey()] = [dynres.factor * dynres.most, dynres.print]; // the scene's scale of the canvas, whatever the most is
+  m[screenKey()] = [dynres.factor * dynres.most]; // the scene's scale of the canvas, whatever the most is
   try {
     localStorage.setItem(DYNRES_KEY, JSON.stringify(m));
   } catch { /* storage blocked: start from full scale next time */ }
@@ -1731,7 +1731,7 @@ function lap(part) {
 
 // The scene's render resolution relative to the canvas, as a percentage (r_dynres, mat_viewportscale).
 const renderScale = () =>
-  `${Math.round(100 * renderer.renderScale)}%${renderer.capped ? ' (capped)' : ''}${cv.r_dynres.bool && dynres.print < 1 ? `, print ${Math.round(100 * dynres.print)}%` : ''}`;
+  `${Math.round(100 * renderer.renderScale)}%${renderer.capped ? ' (capped)' : ''}`;
 
 function benchmarkReport() {
   const { gaps, n, frames: n0, kind } = bench; // n: the gaps kept (the first of a long run), n0: every drawn frame
@@ -2165,7 +2165,7 @@ function draw(now, dt) {
   // r_hidpi: the screen's own pixels (up to 2 per page pixel) for crisp ink on high-DPI
   // screens; lines and dots keep their size (they scale with the canvas height).
   // r_dynres: the render scale (the scene's resolution under the full-resolution print)
-  // lower while frames come late, down to half the canvas.
+  // lower while frames come late, down to the canvas's own pixels.
   const aspect = applyVideoSettings();
   renderer.zoom = 90 / clk.fov;
   renderer.begin();
@@ -2330,14 +2330,15 @@ function drawFirstPerson(now, dt, aspect, dead, inEyes) {
 function applyVideoSettings() {
   const most = cv.mat_viewportscale.number;
   dynres.most = most;
-  dynres.min = Math.min(1, 0.5 / most);
+  dynres.min = Math.min(1, 1 / most); // never below the canvas's own pixels, whatever an older version remembered
+  dynres.factor = Math.max(dynres.factor, dynres.min);
   renderer.maxPixels = cv.r_supersample_max.number * 1e6;
   renderer.style.aa = Math.round(cv.r_inkaa.number); // (before resize: the targets and the cap follow it)
   renderer.style.inkLow = cv.r_ink_lowres.bool;
   renderer.style.crisp = cv.r_crispshadows.bool;
   renderer.style.wallMarks = cv.r_wallmarks.bool;
   const aspect = renderer.resize(most * (cv.r_dynres.bool ? dynres.factor : 1),
-    (cv.r_hidpi.bool ? Math.min(2, devicePixelRatio || 1) : 1) * (cv.r_dynres.bool ? dynres.print : 1));
+    cv.r_hidpi.bool ? Math.min(2, devicePixelRatio || 1) : 1);
   const style = renderer.style;
   style.comic = cv.r_comic.bool;
   style.ink = cv.r_inkwidth.number;
@@ -3190,8 +3191,7 @@ function enterGame() {
   updateTurn();
   // Where it settled last time on this window size (else full), judged after the first seconds.
   const settled = dynresMemory()[screenKey()];
-  dynres.reset(performance.now(), 2000, Array.isArray(settled) ? (+settled[0] || dynres.most) / dynres.most : 1,
-    Array.isArray(settled) ? +settled[1] || 1 : 1);
+  dynres.reset(performance.now(), 2000, Array.isArray(settled) ? (+settled[0] || dynres.most) / dynres.most : 1);
   dynresSaved = true;
   menu.online = net !== null && !localWorker; // Disconnect, or Quit practice
   menu.server = net !== null; // spectating needs server rules

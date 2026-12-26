@@ -16,12 +16,12 @@ function withStorage(items, fn) {
 }
 
 Deno.test('settings: an old config takes the changed defaults once, a new one keeps its values', () => {
-  const old = '// ComicStrike config (host_writeconfig)\nr_halftone "1"\nr_crosshair_clearzone "1"\nr_dynres "1"\nsensitivity "3"';
+  const old = '// ComicStrike config (host_writeconfig)\nr_halftone "1"\nr_crosshair_clearzone "1"\nr_dynres "0"\nsensitivity "3"';
   withStorage({ 'comicstrike.config.cfg': old }, (store) => {
     const { cv } = createConsole(() => {});
     assert.equal(cv.r_halftone.number, 0);
     assert.equal(cv.r_crosshair_clearzone.number, 0);
-    assert.equal(cv.r_dynres.number, 0);
+    assert.equal(cv.r_dynres.number, 1);
     assert.equal(cv.sensitivity.number, 3); // the rest kept
     const saved = store.get('comicstrike.config.cfg');
     assert.ok(saved.includes('r_halftone "0"'), 'written back at once');
@@ -38,11 +38,16 @@ Deno.test('settings: a config of each version takes only the defaults changed af
     const { cv } = createConsole(() => {});
     assert.equal(cv.r_ink_lowres.number, 0, 'changed with version 3');
     assert.equal(cv.r_halftone.number, 1, 'chosen under version 2: kept');
-    assert.ok(store.get('comicstrike.config.cfg').startsWith('// ComicStrike config 3'), 'written back');
+    assert.ok(store.get('comicstrike.config.cfg').startsWith('// ComicStrike config 4'), 'written back');
   });
   const v3 = '// ComicStrike config 3 (host_writeconfig)\nr_ink_lowres "1"';
   withStorage({ 'comicstrike.config.cfg': v3 }, () => {
-    assert.equal(createConsole(() => {}).cv.r_ink_lowres.number, 1);
+    const { cv } = createConsole(() => {});
+    assert.equal(cv.r_ink_lowres.number, 1);
+    assert.equal(cv.r_dynres.number, 1, 'on again with version 4');
+  });
+  withStorage({ 'comicstrike.config.cfg': '// ComicStrike config 4 (host_writeconfig)\nr_dynres "0"' }, () => {
+    assert.equal(createConsole(() => {}).cv.r_dynres.number, 0, 'turned off since: kept');
   });
 });
 

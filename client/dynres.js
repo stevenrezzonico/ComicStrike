@@ -1,21 +1,17 @@
 // Automatic render resolution (r_dynres): keeps the frame rate at 60 or more on a GPU that
-// cannot draw every pixel in time (an integrated GPU on battery). Two stages: first the
-// render scale of the scene (`factor`, down to `min`; the scene draws smaller under the
-// full-resolution print, so the ink stays crisp), then, when that is not enough (a GPU where
-// the print itself is the cost), the print's own resolution (`print`: the canvas, in steps of
-// PRINT_STEP down to PRINT_MIN; the browser stretches it, so the ink softens). Going up undoes
-// the print steps first. Steps resize the G-buffer or the canvas, so they are rare: a second
-// apart at least, and never for single stalls.
+// cannot draw every pixel in time (an integrated GPU on battery): the render scale of the
+// scene (`factor`) goes down to `min`, the screen's own pixels: it takes away supersampling
+// (mat_viewportscale over 1), never resolution. The print stays at full resolution. Steps
+// resize the G-buffer, so they are rare: a second apart at least, and never for single stalls.
 //
 // With GPU timings (EXT_disjoint_timer_query_webgl2: client/gl/gputimer.js, the whole frame's
 // GPU time and how many frames late its result comes back) it keeps the GPU ahead of the
 // frame: a step down once the GPU takes most of the frame (DOWN_SHARE) or, busy, starts running
 // behind (results coming back BEHIND_RISE frames later than they ever did at ease), before any
 // frame is late, as a GPU that falls behind first lets the browser queue frames (mouse lag)
-// and then misses them (stutter); and a step up only when the larger scale is predicted to
-// fit well within the frame (UP_SHARE, the GPU time growing with the pixels), so it never
-// tries a scale that brings late frames back. A GPU at low clocks reads slower than it is
-// (it clocks up when it has to), which only makes going up later, never going down sooner.
+// and then misses them (stutter); and a step up when the larger scale is predicted to fit well
+// within the frame (UP_SHARE, the GPU time growing with the pixels), else as a try after a
+// longer clean stretch, twice as long after each try that failed.
 //
 // Without timings (some browsers) it watches the time between frames: when too many come
 // late it takes a step down, and after a while with none late it tries a step back up,
@@ -30,8 +26,6 @@ const SLOW_SHARE = 0.08; // a window with more slow frames than this takes a ste
 const CLEAN_SHARE = 0.02; // ... and one with at most this many counts toward going up
 const STEP_DOWN = 0.1;
 const STEP_UP = 0.05;
-const PRINT_STEP = 0.15;
-export const PRINT_MIN = 0.7;
 const HOLD_MS = 1000; // after a change (the resize itself makes a slow frame)
 const UP_AFTER_MS = 4000; // clean time before trying higher; doubles after each failed try
 const UP_AFTER_MAX_MS = 64000;
@@ -39,7 +33,7 @@ const PROBE_MS = 3000; // a lowering this soon after going up means the try fail
 // With GPU timings.
 const BUDGET_MS = 1000 / 60; // the frame the GPU must fit in (60 fps; slower displays: their interval)
 const DOWN_SHARE = 0.8; // GPU time over this share of the frame: a step down
-const OVER_SHARE = 1.0; // ... over all of it: a double step
+const OVER_SHARE = 1.0; // ... over all of it: straight to the scale that should fit
 const UP_SHARE = 0.6; // a step up when the next scale's predicted GPU time stays under this share
 const BEHIND_RISE = 0.8; // frames later than at ease: the GPU falls behind (an overloaded Iris Xe: 4 against 2)
 const BUSY_SHARE = 0.5; // ... which counts only with the GPU busy over this share of the frame
@@ -52,11 +46,10 @@ export class DynamicResolution {
     // The fields holding fractions and times are created as doubles (-0), then set: a field
     // first given a whole number changes its object's map when a fraction comes, and the
     // optimized frame() deoptimized there (once a page, ~30 s in).
-    this.factor = this.most = this.print = this.interval = -0;
+    this.factor = this.most = this.interval = -0;
     this.changedAt = this.windowStart = this.cleanSince = this.raisedAt = -0;
     this.factor = 1; // the scene's render scale, of the largest (mat_viewportscale)
     this.most = 1; // that largest scale, of the canvas: the steps are of the canvas (0.05), so 0.05 / most of the factor
-    this.print = 1; // the print's (the canvas), of the page's pixels
     this.min = 0.5;
     this.upAfter = UP_AFTER_MS;
     this.interval = BUDGET_MS; // the display's frame interval, from the gaps
@@ -64,14 +57,12 @@ export class DynamicResolution {
     this.reset(0);
   }
 
-  // Starts over at the given scales (a map load: full, or what settled last time), judging
+  // Starts over at the given scale (a map load: full, or what settled last time), judging
   // nothing until `holdMs` from now.
-  reset(now, holdMs = 2000, factor = 1, print = 1) {
+  reset(now, holdMs = 2000, factor = 1) {
     this.factor = Math.min(1, Math.max(this.min, factor));
-    this.print = Math.min(1, Math.max(PRINT_MIN, print));
     this.upAfter = UP_AFTER_MS;
     this.raisedAt = -Infinity;
-    this.raisedPrint = false; // the last step up was a print step
     this.changedAt = now;
     this.startWindow(now + holdMs);
     this.cleanSince = now + holdMs;
@@ -84,8 +75,8 @@ export class DynamicResolution {
   }
 
   // One frame `gapMs` after the last, at `now` (ms); `gpu`: the GPU timer's readings
-  // ({ readings, frameMs, behind } per frame), or null without timings. Returns true when a
-  // scale changed.
+  // ({ readings, frameMs, behind } per frame), or null without timings. Returns true when
+  // the scale changed.
   frame(gapMs, now, gpu = null) {
     if (now < this.windowStart) return false;
     if (gapMs > STALL_MS) { // a stall: start the window again
@@ -116,26 +107,26 @@ export class DynamicResolution {
       this.cleanSince = now;
       if (now - this.raisedAt < PROBE_MS) this.upAfter = Math.min(this.upAfter * 2, UP_AFTER_MAX_MS);
       this.raisedAt = -Infinity;
+      // (over the whole frame the GPU is at full clocks, so its time tells how far to go: step
+      // by step a GPU twice too slow stuttered for 15 s)
+      const fit = ms > budget * OVER_SHARE ? this.factor * Math.sqrt(budget * DOWN_SHARE / ms) : 1;
       const step = (share > SLOW_SHARE || ms > budget * OVER_SHARE ? 2 * GPU_STEP : GPU_STEP) / this.most;
-      if (this.factor > this.min) return this.set(this.factor - step, now);
-      return this.print > PRINT_MIN && this.setPrint(this.print - PRINT_STEP, now);
+      return this.set(Math.min(fit, this.factor - step), now);
     }
     if (share > CLEAN_SHARE || behind > BEHIND_RISE / 2) {
       this.cleanSince = now;
       return false;
     }
-    if ((this.factor >= 1 && this.print >= 1) || now - this.cleanSince < Math.max(UP_CLEAN_MS, this.upAfter - UP_AFTER_MS)) {
-      return false;
-    }
-    // The next scale's GPU time, growing with the pixels (the print's only partly: conservative).
-    const raisePrint = this.print < 1;
-    const up = GPU_STEP / this.most;
-    const k = raisePrint ? Math.min(1, this.print + PRINT_STEP) / this.print : Math.min(1, this.factor + up) / this.factor;
-    if (ms * k * k > budget * UP_SHARE) return false;
+    if (this.factor >= 1 || now - this.cleanSince < Math.max(UP_CLEAN_MS, this.upAfter - UP_AFTER_MS)) return false;
+    // The next scale's GPU time, growing with the pixels (the print's does not: conservative).
+    const up = GPU_STEP / this.most, k = Math.min(1, this.factor + up) / this.factor;
+    // A GPU with little to do clocks down until it fills the frame (an Iris Xe read 11 ms at 1x
+    // and at 2x), so the prediction alone never went back up after one heavy moment: after a
+    // longer clean stretch a step is tried anyway.
+    if (ms * k * k > budget * UP_SHARE && now - this.cleanSince < this.upAfter) return false;
     this.raisedAt = now;
     this.cleanSince = now;
-    this.raisedPrint = raisePrint;
-    return raisePrint ? this.setPrint(this.print + PRINT_STEP, now) : this.set(this.factor + up, now);
+    return this.set(this.factor + up, now);
   }
 
   // Without timings: late frames take a step down, clean stretches try a step up.
@@ -145,23 +136,21 @@ export class DynamicResolution {
       if (now - this.raisedAt < PROBE_MS) { // the try failed: back to the step that kept up
         this.upAfter = Math.min(this.upAfter * 2, UP_AFTER_MAX_MS);
         this.raisedAt = -Infinity;
-        return this.raisedPrint ? this.setPrint(this.print - PRINT_STEP, now) : this.set(this.factor - STEP_UP / this.most, now);
+        return this.set(this.factor - STEP_UP / this.most, now);
       }
-      if (this.factor > this.min) return this.set(this.factor - STEP_DOWN / this.most, now);
-      return this.print > PRINT_MIN && this.setPrint(this.print - PRINT_STEP, now);
+      return this.set(this.factor - STEP_DOWN / this.most, now);
     }
     if (share > CLEAN_SHARE) {
       this.cleanSince = now;
       return false;
     }
-    if ((this.factor >= 1 && this.print >= 1) || now - this.cleanSince < this.upAfter) return false;
+    if (this.factor >= 1 || now - this.cleanSince < this.upAfter) return false;
     this.raisedAt = now;
     this.cleanSince = now;
-    this.raisedPrint = this.print < 1;
-    return this.raisedPrint ? this.setPrint(this.print + PRINT_STEP, now) : this.set(this.factor + STEP_UP / this.most, now);
+    return this.set(this.factor + STEP_UP / this.most, now);
   }
 
-  // Held for `ms` without a change: the scales are worth remembering for the next map.
+  // Held for `ms` without a change: the scale is worth remembering for the next map.
   settled(now, ms = 10000) {
     return now - this.changedAt >= ms;
   }
@@ -171,14 +160,6 @@ export class DynamicResolution {
     const next = Math.min(1, Math.max(this.min, Math.round(f * n) / n));
     if (next === this.factor) return false;
     this.factor = next;
-    this.changed(now);
-    return true;
-  }
-
-  setPrint(p, now) {
-    const next = Math.min(1, Math.max(PRINT_MIN, Math.round(p * 20) / 20));
-    if (next === this.print) return false;
-    this.print = next;
     this.changed(now);
     return true;
   }
