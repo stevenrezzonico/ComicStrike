@@ -1301,7 +1301,7 @@ function explosion(x, y, z, size = 1) {
   debris.puff(x, y, z + 24 * size, 0.2, 0.16, 0.12, Math.round(40 * size));
   debris.puff(x, y, z + 40 * size, 1.0, 0.6, 0.12, Math.round(25 * size));
   if (size >= 1) decals.add(x, y, z + 0.5, 0, 0, 1, 72, Math.random(), 0);
-  sounds.explosion(Math.min(1, size * Sounds.falloff(Math.hypot(x - eye[0], y - eye[1], z - eye[2]), 1500)));
+  sounds.explosion(Math.min(1, size), x, y, z + 16);
   if (!bombFx.active) words.explosion(viewProj, x, y, z + 300 * size, size); // above the fireball (the bomb's own word is enough)
 }
 
@@ -1316,7 +1316,7 @@ function bombExplosion(x, y, z) {
   debris.puff(x, y, z + 24, 0.2, 0.16, 0.12, 80);
   debris.puff(x, y, z + 40, 1.0, 0.6, 0.12, 50);
   decals.add(x, y, z + 0.5, 0, 0, 1, 110, Math.random(), 0);
-  sounds.bomb(Sounds.falloff(Math.hypot(x - eye[0], y - eye[1], z - eye[2]), 3000));
+  sounds.bomb(x, y, z);
   words.explosion(viewProj, x, y, z + 450, 1.4);
 }
 
@@ -1388,7 +1388,7 @@ function bombBeeps(now) {
   const left = Math.max(0, b.ticksLeft - (clk.serverClock - net.latestSeq)) / TICK_RATE;
   nextBeep = now + 1000 * Math.max(0.1, 0.1 + 1.3 * left / C4_TIMER);
   lastBeep = now;
-  sounds.beep(Sounds.falloff(Math.hypot(b.x - eye[0], b.y - eye[1], b.z - eye[2])));
+  sounds.beep(b.x, b.y, b.z);
 }
 
 function teamClass(id) {

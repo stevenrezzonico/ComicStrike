@@ -211,8 +211,9 @@ export class Sounds {
 
   // A voice at (x, y, z) (null: at the listener) with `volume` and distance reference
   // `ref`: returns the node to connect sources to and the start time, or null when it
-  // would be inaudible. Behind walls and far away it is muffled.
-  voice(x, y, z, volume, ref = 600, maxDist = 6000) {
+  // would be inaudible. Behind walls and far away it is muffled (`through`: walls ignored,
+  // for what must be heard anywhere: the bomb).
+  voice(x, y, z, volume, ref = 600, maxDist = 6000, through = false) {
     if (!this.ready) return null;
     const ctx = this.ctx;
     let gain = volume, pan = 0, cutoff = 20000, wet = ROOM;
@@ -225,7 +226,7 @@ export class Sounds {
       pan = Math.max(-1, Math.min(1, (dx * this.rightX + dy * this.rightY) / flat)) * Math.min(1, dist / 60) * 0.8;
       if ((dx * this.fwdX + dy * this.fwdY) / flat < -0.3) cutoff = 7000; // behind: a little duller
       cutoff = Math.min(cutoff, 20000 / (1 + dist / 1500));
-      if (dist > 40 && this.occluded && this.occluded(x, y, z)) {
+      if (!through && dist > 40 && this.occluded && this.occluded(x, y, z)) {
         cutoff = Math.min(cutoff, 900);
         gain *= 0.55;
       }
@@ -686,7 +687,6 @@ export class Sounds {
     src.stop(t + dur + 0.02);
   }
 
-  // The C4's beep: a short triangle-wave chirp.
   // A teammate's ping: two soft rising notes.
   ping() {
     const v = this.voice(null, 0, 0, 0.3);
@@ -695,30 +695,21 @@ export class Sounds {
     this.tone(v.out, v.t, 1320, 1320, 0.16, 0.12, 0.07);
   }
 
-  beep(volume = 1) {
-    if (!this.ready) return;
-    const t = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.value = 1700;
-    gain.gain.setValueAtTime(0, t);
-    gain.gain.linearRampToValueAtTime(0.16 * volume, t + 0.008);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
-    osc.connect(gain).connect(this.bus);
-    osc.start(t);
-    osc.stop(t + 0.13);
+  // The C4's beep at (x, y, z): a short triangle-wave chirp, from its side, through walls.
+  beep(x = null, y = 0, z = 0) {
+    const v = this.voice(x, y, z, 1.4, 400, 20000, true); // (a panned voice is 3 dB quieter)
+    if (v) this.tone(v.out, v.t, 1700, 1700, 0.16, 0.112, 0, 'triangle', 0.008);
   }
 
-  // The bomb: the explosion's BOOM slowed down (client/bombfx.js): a deeper falling sine, a
+  // The bomb at (x, y, z): the explosion's BOOM slowed down (client/bombfx.js): a deeper falling sine, a
   // longer tail, and a rumble swelling under it while the shockwave grows.
-  bomb(volume = 1) {
-    if (!this.ready || volume <= 0) return;
-    const out = this.bus, t = this.ctx.currentTime;
-    this.tone(out, t, 60, 16, 0.8 * volume, 2.4, 0, 'sine', 0.03);
-    this.tone(out, t, 110, 40, 0.3 * volume, 1.6, 0.05, 'triangle', 0.02);
-    this.burst(out, t, 20, 700, 0.75 * volume, 3.8, 0, 0.03);
-    this.burst(out, t, 20, 140, 0.5 * volume, 3, 0.4, 1.2);
+  bomb(x = null, y = 0, z = 0) {
+    const v = this.voice(x, y, z, 1.4, 3000, 50000, true);
+    if (!v) return;
+    this.tone(v.out, v.t, 60, 16, 0.8, 2.4, 0, 'sine', 0.03);
+    this.tone(v.out, v.t, 110, 40, 0.3, 1.6, 0.05, 'triangle', 0.02);
+    this.burst(v.out, v.t, 20, 700, 0.75, 3.8, 0, 0.03);
+    this.burst(v.out, v.t, 20, 140, 0.5, 3, 0.4, 1.2);
   }
 
   // The bomb's shockwave passing the listener: a whoomp and a rushing crack, `hit` (0..1)
@@ -732,11 +723,12 @@ export class Sounds {
     if (hit > 0.3) this.earRing(1 + 3 * hit);
   }
 
-  // Explosion: a round "BOOM": low-passed noise swelling in with a long tail, plus a
+  // Explosion at (x, y, z) (null: here): a round "BOOM": low-passed noise swelling in with a long tail, plus a
   // falling sine.
-  explosion(volume = 1) {
-    if (!this.ready) return;
-    const ctx = this.ctx, t = ctx.currentTime;
+  explosion(volume = 1, x = null, y = 0, z = 0) {
+    const v = this.voice(x, y, z, x === null ? volume : volume * 1.4, 1500, 20000);
+    if (!v) return;
+    const ctx = this.ctx, t = v.t;
     const src = ctx.createBufferSource();
     src.buffer = this.noise;
     src.loop = true;
@@ -746,20 +738,11 @@ export class Sounds {
     lp.frequency.exponentialRampToValueAtTime(90, t + 2.5);
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0, t);
-    gain.gain.linearRampToValueAtTime(0.7 * volume, t + 0.02);
+    gain.gain.linearRampToValueAtTime(0.7, t + 0.02);
     gain.gain.exponentialRampToValueAtTime(0.001, t + 3);
-    src.connect(lp).connect(gain).connect(this.bus);
+    src.connect(lp).connect(gain).connect(v.out);
     src.start(t);
     src.stop(t + 3);
-    const osc = ctx.createOscillator();
-    const og = ctx.createGain();
-    osc.frequency.setValueAtTime(75, t);
-    osc.frequency.exponentialRampToValueAtTime(28, t + 0.8);
-    og.gain.setValueAtTime(0, t);
-    og.gain.linearRampToValueAtTime(0.7 * volume, t + 0.015);
-    og.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
-    osc.connect(og).connect(this.bus);
-    osc.start(t);
-    osc.stop(t + 1);
+    this.tone(v.out, t, 75, 28, 0.7, 0.885, 0, 'sine', 0.015);
   }
 }
