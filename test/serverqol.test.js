@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { TEAM_T, TEAM_CT, TEAM_SPECTATOR } from '../shared/player.js';
 import {
   Writer, Reader, writeHello, writeCommand, readVote, S2C_REJECT, S2C_WELCOME, S2C_PRINT, S2C_VOTE, S2C_CHAT, VOTE_RUNNING,
-  VOTE_PASSED, VOTE_FAILED, VOTE_KICK, VOTE_RESTART, VOTE_SURRENDER,
+  PROTOCOL_VERSION, VOTE_PASSED, VOTE_FAILED, VOTE_KICK, VOTE_RESTART, VOTE_SURRENDER,
 } from '../shared/protocol.js';
 import {
   PHASE_OVER, PHASE_FREEZE, PHASE_LIVE, END_SURRENDER, GAME_PAUSED, GAME_TIMEOUT, reasonOf, matchOver,
@@ -467,4 +467,26 @@ Deno.test('half-time takes the timeouts along; a new match clears assists; a lea
   assert.equal(g.timeoutsLeft(TEAM_CT), 0, 'the team that used it (now CT) has none left');
   assert.equal(g.timeoutsLeft(TEAM_T), 1);
   assert.equal(g.timeoutTeam, TEAM_CT, 'its waiting timeout goes with it');
+});
+
+Deno.test('a name starting with # is a name: only # and digits is an id', () => {
+  const { host, hello } = server();
+  const a = hello('alpha', '', '203.0.113.1'), odd = hello('#1 fan', '', '203.0.113.2');
+  assert.ok(host.findClient('#1 fan') === odd.c);
+  assert.ok(host.findClient(`#${a.c.id}`) === a.c);
+  assert.equal(host.findClient('#'), null);
+});
+
+// server/main.js asks before a slot is given: on a full server the slot was a bot's, kicked for
+// every HELLO with a bad password.
+Deno.test('a HELLO is judged before it takes a slot', () => {
+  const { host } = server();
+  host.con.exec('sv_password letmein');
+  const session = { address: '203.0.113.50' }, h = { version: PROTOCOL_VERSION, password: 'letmein' };
+  assert.equal(host.game.refusal({ session }, h), '');
+  assert.equal(host.game.refusal({ session }, { ...h, password: '' }), 'this server has a password');
+  assert.match(host.game.refusal({ session }, { ...h, version: 1 }), /^protocol 1, server speaks/);
+  assert.equal(quiet(() => host.game.refusal({ session }, { ...h, password: 'no' })), 'bad password');
+  const main = Deno.readTextFileSync(new URL('../server/main.js', import.meta.url));
+  assert.ok(main.indexOf('.refusal(') > 0 && main.indexOf('.refusal(') < main.indexOf('game.connect('));
 });

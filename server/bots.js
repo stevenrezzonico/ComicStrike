@@ -86,6 +86,9 @@ const REPATH_FAIL = 2; // seconds before a failed path search is tried again
 // Path searches all bots may start in one tick (0.6-1.4 ms each): at the end of the freeze
 // every bot searched at once, 13-17 ms with 20 bots. The rest search over the next ticks.
 const PATH_SEARCHES = 2;
+// Nodes a search may walk as one of those: a longer one takes more of them, the next ticks' too.
+const SEARCH_NODES = 8192;
+const REPATH_FAIL_MAX = 32; // seconds: the wait doubles with each failure in a row up to this
 // Sniper rifles (AWP, SSG 08, SCAR-20, G3SG1: two scope levels): scoped for an enemy
 // farther than SCOPE_DIST, firing SCOPE_SETTLE after scoping (a quick scope is still
 // inaccurate), unscoped out of a fight. Hard and expert bots on a team with no sniper yet:
@@ -153,6 +156,7 @@ export class Bots {
     this.game = game;
     this.list = []; // Bot
     this.nav = null; // built with the first bot
+    this.searches = 0; // path searches left in this tick (think); below 0: owed by the next ones
     this.writer = new Writer();
     this.random = Math.random;
     this.tSite = 0; // teamSite(): the Terrorists' site in round siteRound (RoundState.serial)
@@ -392,7 +396,7 @@ export class Bots {
 
   // Each tick, before the server runs commands: every bot decides its command.
   think() {
-    this.searches = PATH_SEARCHES;
+    this.searches = Math.min(PATH_SEARCHES, this.searches + PATH_SEARCHES);
     if (this.nav && this.game.tick % FIRE_MARK_TICKS === 0) this.markFires();
     for (const b of this.list) b.think();
   }
@@ -416,6 +420,7 @@ class Bot {
     this.pathLen = 0;
     this.pathIdx = 0;
     this.pathFailed = false; // the last search found no way (retried after REPATH_FAIL)
+    this.pathFails = 0; // failed searches in a row
     this.arrivedAt = -1; // tick the path's end was reached, -1 while under way
     this.holdTicks = HOLD_MIN * TICK_RATE; // how long to stay at that spot before picking another nearby (0 left the first at once)
     this.goal = -1; // node
@@ -495,6 +500,7 @@ class Bot {
     this.life = this.c.life;
     this.pathLen = this.pathIdx = 0;
     this.pathFailed = false;
+    this.pathFails = 0;
     this.arrivedAt = -1;
     this.goal = -1;
     this.goalWhy = '';
@@ -584,9 +590,12 @@ class Bot {
       let repath = goal.node !== this.goal || goal.why !== this.goalWhy || this.fireMatters();
       if (this.pathFailed && g.tick < this.repathAt) repath = false; // no way found: not searched again for a while
       else if (!repath && goal.moving && g.tick >= this.repathAt) repath = true;
-      if (repath && goal.node >= 0 && this.bots.searches-- <= 0) { // over this tick's searches: next tick
-        repath = false;
-        this.goalWhy = '';
+      if (repath && goal.node >= 0) {
+        if (this.bots.searches > 0) this.bots.searches--;
+        else { // over this tick's searches: next tick
+          repath = false;
+          this.goalWhy = '';
+        }
       }
       if (repath) {
         this.goal = goal.node;
@@ -594,10 +603,13 @@ class Bot {
         this.fireSerial = this.bots.fireSerial;
         const nav = this.bots.nav, from = nav.nodeAt(x, y, feet), bots = this.bots;
         this.pathLen = nav.path(from, bots.safeNear(goal.node), this.path, bots.burning); // round fires, never into one
+        bots.searches -= Math.floor(nav.searched / SEARCH_NODES);
         this.pathIdx = 1;
         this.arrivedAt = -1;
         this.pathFailed = goal.node >= 0 && this.pathLen === 0;
-        this.repathAt = g.tick + (this.pathFailed ? REPATH_FAIL : 1) * TICK_RATE;
+        this.pathFails = this.pathFailed ? this.pathFails + 1 : 0;
+        const wait = this.pathFailed ? Math.min(REPATH_FAIL_MAX, REPATH_FAIL * 2 ** (this.pathFails - 1)) : 1;
+        this.repathAt = g.tick + wait * TICK_RATE;
         if (this.pathFailed) this.goal = -1; // an area goal picks another spot next time
       }
       if (goal.action || goal.stop) {

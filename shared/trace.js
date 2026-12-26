@@ -722,6 +722,38 @@ export function pointContentsP(world, p) {
   return CONTENTS_EMPTY;
 }
 
+// Whether `hull` fits at A[0..2] (world and solid entities), for a search trying many places
+// near one another: what blocked the last place is asked first, and past FIT_WALKS trees since
+// `fitSearch` nothing fits (a player inside 480 func_walls tried 109 places against each, every
+// command: 16 of them were 280 ms a tick). The same on server and client: only the world and
+// the places tried decide.
+const FIT_WALKS = 4096;
+let fitLast = 0, fitWalks = 0;
+export function fitSearch() {
+  fitLast = fitWalks = 0;
+}
+export function fitsNearA(world, hull, A) {
+  const ents = world.ents, B = world.bounds, x = A[0], y = A[1], z = A[2], h = hull * 3;
+  const x0 = x + HULL_MINS[h], y0 = y + HULL_MINS[h + 1], z0 = z + HULL_MINS[h + 2];
+  const x1 = x + HULL_MAXS[h], y1 = y + HULL_MAXS[h + 1], z1 = z + HULL_MAXS[h + 2];
+  for (let n = -1; n < ents.length; n++) {
+    const i = n < 0 ? fitLast : n, j = i * 6;
+    if (n === fitLast) continue;
+    if (i > 0 && (x0 > B[j + 3] || x1 < B[j] || y0 > B[j + 4] || y1 < B[j + 1] || z0 > B[j + 5] || z1 < B[j + 2] ||
+      ents[i].kind !== ENT_SOLID)) continue;
+    if (++fitWalks > FIT_WALKS) return false;
+    if (entityContentsP(world, i, hull, A) === CONTENTS_SOLID) {
+      fitLast = i;
+      return false;
+    }
+  }
+  return true;
+}
+
+// What a trace counts for where a tick's traces are limited (a map's explosions, shoved
+// crates): one more for every 64 entities, which it may have to walk (~0.1 ms at 450).
+export const traceCost = (world) => 1 + (world.ents.length >> 6);
+
 // True if a hull placed at (x, y, z) overlaps nothing solid.
 const posTrace = new Trace();
 export function hullFits(world, hull, x, y, z) {

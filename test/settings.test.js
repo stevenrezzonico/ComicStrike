@@ -55,11 +55,13 @@ Deno.test('settings: an imported file runs its settings and binds only', () => {
     for (const name of ['say', 'say_team', 'callvote', 'map', 'disconnect', 'playback', 'playdemo', 'record', 'retry', 'kill', 'jointeam']) {
       con.command(name, () => {});
     }
-    const refused = ['say hi', 'callvote kick bob', 'map de_dust2', 'disconnect', 'record x', '+attack; playdemo clutch', 'kill', 'jointeam 3'];
+    const refused = ['say hi', 'callvote kick bob', 'map de_dust2', 'disconnect', 'record x', '+attack; playdemo clutch', 'kill', 'jointeam 3',
+      'toggle rcon_password a b', '+attack; incrementvar RCON_PASSWORD 0 9 1'];
     const n = importConfig(refused.map((t, i) => `bind "f${i + 5}" "${t}"
 `).join('') +'// a config\nsensitivity "4"; alias evil "quit"\nbind "k" "+jump"\nrcon_password secret\nviewmodel_roll 12' +
-      '\nbind "m" "+jump; demo_delete clutch"\nbind "r" "rcon kick bob"\nbind "u" "kick bob"\nbind "p" "rcon_password x"\nbind "t" "sensitivity 2"');
-    assert.equal(n, 4);
+      '\nbind "m" "+jump; demo_delete clutch"\nbind "r" "rcon kick bob"\nbind "u" "kick bob"\nbind "p" "rcon_password x"\nbind "t" "sensitivity 2"\nbind "y" "toggle cl_radar_rotate"');
+    assert.equal(n, 5);
+    assert.equal(binds.get('y'), 'toggle cl_radar_rotate');
     assert.equal(cv.sensitivity.number, 4);
     assert.equal(binds.get('k'), '+jump');
     assert.equal(binds.get('t'), 'sensitivity 2', 'a setting is fine');

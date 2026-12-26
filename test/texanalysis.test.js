@@ -106,3 +106,10 @@ Deno.test('texture names: a short key does not misread a longer word', () => {
   for (const [name, mat] of cases) assert.equal(classify(name).mat, mat, name);
   assert.equal(classify('eastcratelgtp').flags & 2, 0, 'a crate top is not drawn fully lit');
 });
+
+Deno.test('a liquid no map or WAD here measured has the water\'s color, not the first rule\'s', () => {
+  // (wallpaper went first in the rules, and the water of fy_extrapool and fy_snow_pool beige)
+  const c = classify('!sla_wat12');
+  assert.equal(c.mat, MAT.WATER);
+  assert.ok(c.b > c.r * 1.5 && c.g > c.r * 1.3, `${c.r} ${c.g} ${c.b}`);
+});

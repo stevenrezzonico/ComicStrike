@@ -19,6 +19,7 @@ import { TICK_RATE } from './constants.js';
 import { CONTENTS_EMPTY, entityModelIndex, parseVec3 } from './bsp.js';
 import {
   ENT_NONE, ENT_SOLID, HULL_STAND, HULL_DUCK, HULL_POINT, rotationFromAngles, entityContents, hullFits,
+  traceCost,
 } from './trace.js';
 import { PS_ORIGIN, PS_FLAGS, PS_GROUNDENT, FL_DUCKING } from './pmove.js';
 import { Breakables, breakableEntities } from './breakables.js';
@@ -68,6 +69,7 @@ const SF_PENDULUM_START_ON = 1;
 const SF_PENDULUM_PASSABLE = 32;
 const PENDULUM_STOP = 30; // deg/s: a damped pendulum stops below this speed (CPendulum::Swing)
 const PUSH_HULL = 18; // a pushed crate is tried as duck hulls standing on its bottom (half their height)
+export const PUSH_TRACES = 128; // no crate is shoved any more in a tick past these (traceCost)
 const PUSH_SAMPLES = 8; // at most this many hulls along each side of it (a map-sized crate was 860k tests a command)
 // path_corner spawnflags (the HL SDK's trains.h; 2 was read as fire once before).
 const SF_CORNER_WAITFORTRIG = 1; // the train waits here until triggered (as wait -1)
@@ -223,6 +225,7 @@ export class Doors {
     this.center = new Float64Array(n * 3); // trains: the model's center at spawn (it rides the corners)
     this.byName = new Map(); // targetname -> [k]
     this.pushables = []; // the func_pushables' k
+    this.pushTraces = 0; // what this tick's shoves traced (shove)
     this.masters = null; // MapLogic's multisources (name -> { on })
     // Replicated state.
     this.from = new Float32Array(n);
@@ -537,6 +540,7 @@ export class Doors {
   // back, as in GoldSrc) and hurts him by its dmg (`hurt(bodyIndex, damage)`). Leaves
   // every mover placed for `tick`.
   update(world, tick, bodies, fire, hurt = null) {
+    this.pushTraces = 0;
     for (let k = 0; k < this.count; k++) {
       if (this.dead[k]) continue;
       const kind = this.kind[k], f = this.frac(k, tick);
@@ -629,7 +633,7 @@ export class Doors {
   // A func_pushable shoved (dx, dy) along the floor (CPushable::Move, approx.): it goes when it
   // fits there (duck hulls standing on its bottom over its footprint, clear of the world, the
   // other solid entities and `bodies`, the living players' states) and a floor still holds its
-  // middle. True when it moved.
+  // middle. True when it moved. Its traces count in `pushTraces`, back to 0 each tick (update).
   shove(world, k, dx, dy, bodies) {
     const b = k * 3, e = world.ents[this.ent[k]], P = this.pos;
     const ox = P[b] + dx, oy = P[b + 1] + dy, oz = P[b + 2];
@@ -640,11 +644,12 @@ export class Doors {
       if (p[PS_ORIGIN] + 16 > x0 && p[PS_ORIGIN] - 16 < x1 && p[PS_ORIGIN + 1] + 16 > y0 && p[PS_ORIGIN + 1] - 16 < y1 &&
         p[PS_ORIGIN + 2] + h > z0 && p[PS_ORIGIN + 2] - h < z1) return false;
     }
+    const nx = Math.max(1, Math.min(PUSH_SAMPLES, Math.ceil((x1 - x0 - 32) / 32) + 1));
+    const ny = Math.max(1, Math.min(PUSH_SAMPLES, Math.ceil((y1 - y0 - 32) / 32) + 1));
+    this.pushTraces += (1 + nx * ny) * traceCost(world);
     const kind = e.kind;
     e.kind = ENT_NONE; // (not in its own way)
     let fits = !hullFits(world, HULL_POINT, (x0 + x1) / 2, (y0 + y1) / 2, z0 - 4); // a floor under its middle
-    const nx = Math.max(1, Math.min(PUSH_SAMPLES, Math.ceil((x1 - x0 - 32) / 32) + 1));
-    const ny = Math.max(1, Math.min(PUSH_SAMPLES, Math.ceil((y1 - y0 - 32) / 32) + 1));
     for (let i = 0; fits && i < nx; i++) {
       for (let j = 0; fits && j < ny; j++) {
         const x = nx === 1 ? (x0 + x1) / 2 : x0 + 16 + (x1 - x0 - 32) * i / (nx - 1);
@@ -1226,7 +1231,7 @@ export class MapLogic {
     const ex = this.explosions.get(name);
     if (ex && this.onExplode) {
       // Each one counts as a fire, spent or not: 8,000 sharing a name were 0.4 s a tick. A
-      // blast also pays for the breakables it tests (onExplode returns their number).
+      // blast also pays for its traces (onExplode returns their price).
       for (const x of ex) {
         if (++this.fires > MAX_FIRES) break;
         if (x.done) continue;

@@ -24,6 +24,10 @@ export const EDGE_LADDER = MOVE_LADDER;
 const JUMP_COST = 48; // extra cost of a move (in units of distance), to prefer walking
 const LADDER_COST = 64;
 const CROUCH_COST = 24;
+// Nodes one path search may walk: a search with no way there walks them all, 60-116 ms on an
+// uploaded map of 120,000 nodes. shortcut: a long way round on a bigger map than any here is
+// not found, raise it when such a map is wanted.
+export const PATH_NODES = 24576;
 const SAFE_FALL = 160; // drops beyond this hurt (CS falls hurt from about 210 units): they cost more
 
 export class Nav {
@@ -157,8 +161,10 @@ export class Nav {
 
   // A* from node a to node b; writes the nodes (a .. b) into `out` and returns how many,
   // or 0 if there is no way (or it does not fit). `avoid`: per node, 1 where entering costs
-  // AVOID_COST more (a fire: the bots go round it when there is a way round).
+  // AVOID_COST more (a fire: the bots go round it when there is a way round). Gives up after
+  // PATH_NODES nodes; `searched` is how many it walked.
   path(a, b, out, avoid = null) {
+    this.searched = 0;
     if (a < 0 || b < 0) return 0;
     const st = ++this.search, G = this.g, P = this.parent, S = this.stamp, C = this.closed;
     const heap = this.heap, prio = this.prio, X = this.x, Y = this.y, Z = this.z;
@@ -205,6 +211,7 @@ export class Nav {
       if (C[k] === st) continue;
       C[k] = st;
       if (k === b) break;
+      if (++this.searched > PATH_NODES) return 0;
       for (let e = this.first[k]; e < this.first[k + 1]; e++) {
         const k2 = this.to[e], g2 = G[k] + this.cost[e] + (avoid !== null && avoid[k2] ? AVOID_COST : 0);
         if (S[k2] === st && g2 >= G[k2]) continue;

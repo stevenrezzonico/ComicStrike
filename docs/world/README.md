@@ -131,3 +131,11 @@ half the screen), faded where they would crowd. `lookon-*.jpg` / `lookoff-*.jpg`
 Cost, alternated twice on de_dust2 and cs_italy: the world pass 1.18-1.25 times the ink pass
 with both off, 1.35-1.42 with both on, so ~15 % more world pass (~0.4-0.5 ms a drawing at the
 default scale on the Iris Xe), two thirds of it the shadows.
+
+Corrected on 2026-12-26. The crisp light drew thin bright rings on shaded floor near the eye
+(`lookon-de_nuke.jpg`, the lower left view, before): the GPU filters a texture in 256 steps a
+texel, so close up the light's change from pixel to pixel read 0 on most of them, and those
+took the plain light. Under 0.04 texels a pixel the shader now always works the light out from
+the four texels, and near the limit it blends into the plain light. The marks no longer run on
+ceilings (their cells are endless lines there) nor on doors and lifts (they slid over them).
+On de_dust2, on / off / on: the world pass 4.50 / 4.10 / 4.54 ms, about 11 % for both.

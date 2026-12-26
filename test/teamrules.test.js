@@ -8,7 +8,7 @@ import { Writer, KILL_PENETRATED, KILL_FLASH_ASSIST, KILL_AIRBORNE, KILL_NOSCOPE
 import { WEAPONS, WEAPON_ID, giveWeapon, WS_ACTIVE, SLOT_PRIMARY } from '../shared/weapons.js';
 import { HITGROUP_CHEST } from '../shared/hitgroups.js';
 import { IN_ATTACK, IN_ATTACK2 } from '../shared/constants.js';
-import { GAME_FF, ITEM_DEFUSER } from '../shared/economy.js';
+import { GAME_FF, ITEM_DEFUSER, PHASE_LIVE } from '../shared/economy.js';
 import { Game } from '../server/game.js';
 import { yard, quiet, joinClient, runInputs, teleport } from './harness.js';
 
@@ -211,4 +211,26 @@ Deno.test('team limits: a third T goes CT, a switch that stacks is refused; the 
   quiet(() => bal.g.startRound(false));
   assert.deepEqual([x.team, y.team, z.team], [TEAM_T, TEAM_T, TEAM_CT], 'the newest moved over');
   assert.ok(z.alive, 'and plays the round there');
+});
+
+// A death in warmup left its time to come back at: a spectator who joined a team 40 s into a
+// round spawned at once, armed.
+Deno.test('jointeam in a live round: the team is joined, the spawn waits for the next round', () => {
+  const { g, join, run } = setup({ rounds: true, freezeTime: 1 });
+  const x = join('x', TEAM_T);
+  run(5);
+  assert.ok(x.alive, 'warmup spawns at once');
+  quiet(() => {
+    g.clientCommand(x, 'kill');
+    g.clientCommand(x, 'jointeam 1');
+  });
+  join('a', TEAM_T);
+  join('b', TEAM_CT);
+  for (let i = 0; i < 64 * 200 && g.phase !== PHASE_LIVE; i++) run(1);
+  assert.equal(g.phase, PHASE_LIVE);
+  run(64 * 5);
+  quiet(() => g.clientCommand(x, 'jointeam 2'));
+  run(10);
+  assert.equal(x.team, TEAM_T);
+  assert.ok(!x.alive, 'dead until the next round');
 });

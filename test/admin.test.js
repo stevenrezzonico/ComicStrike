@@ -241,3 +241,26 @@ Deno.test('admin: the clock shows a dash with no end in sight', () => {
   assert.equal(clock(null), '-', 'a room: JSON has no Infinity');
   assert.equal(clock(Infinity), '-', 'practice: through the channel');
 });
+
+Deno.test('admin: a dear line counts as more than one, and the catalog as one', async () => {
+  const { host, clock } = setup();
+  host.con.command('dear', () => (clock.ms += 6)); // 6 ms of the thread every room shares
+  let ran = 0;
+  while (host.capture('dear') === '') ran++;
+  assert.ok(ran >= 4 && ran <= 6, `${ran} lines of 6 ms at once, not 20`);
+  assert.equal((await ask(host, 'catalog')).status, 429);
+  assert.equal((await ask(host, 'state')).status, 200, 'the page still shows the game');
+  clock.ms += 1500;
+  assert.equal((await ask(host, 'catalog')).status, 200);
+  // A map change (half a second) owes a second at most.
+  clock.ms += 60000;
+  host.con.command('map2', () => (clock.ms += 5000));
+  host.capture('map2');
+  assert.equal(host.capture('echo'), '');
+});
+
+Deno.test('admin: a line break in a command writes no log line of its own', () => {
+  const { host } = setup();
+  assert.equal(host.redacted('status\nplayer 3 "bob" kicked\r\u2028x'), 'status player 3 "bob" kicked  x');
+  assert.ok(!/[\r\n]/.test(host.redacted('sv_password a\n"b\nc" d')));
+});

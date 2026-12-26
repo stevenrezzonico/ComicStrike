@@ -2,7 +2,12 @@
 // every file the engine could not run safely, and a file it lets through must play.
 import assert from 'node:assert/strict';
 import { parseBSP, parseUntrustedBSP, validateBSP, BSP_LIMITS, CONTENTS_EMPTY, CONTENTS_WATER } from '../shared/bsp.js';
-import { Trace, traceHull, pointContents, CollisionWorld, HULL_POINT, HULL_STAND } from '../shared/trace.js';
+import {
+  Trace, traceHull, pointContents, CollisionWorld, HULL_POINT, HULL_STAND, HULL_DUCK, hullFits, fitSearch, fitsNearA, rotationFromAngles,
+} from '../shared/trace.js';
+import { box } from '../shared/bspwriter.js';
+import { PS_ORIGIN } from '../shared/pmove.js';
+import { yard, seeded, walker } from './harness.js';
 import { Host } from '../server/host.js';
 
 const MAPS = new URL('../maps/', import.meta.url);
@@ -45,6 +50,8 @@ Deno.test('broken indices, cycles, deep trees and far coordinates are turned awa
     'overlapping node faces': (b) => {
       for (let i = 0; i < 2; i++) { b.nodesI16[i * 12 + 10] = 0; b.nodesI16[i * 12 + 11] = b.numFaces; }
     },
+    'long name': (b) => { b.entities.push({ classname: 'trigger_relay', targetname: 'n'.repeat(BSP_LIMITS.name + 1) }); },
+    'long relay key': (b) => { b.entities.push({ classname: 'multi_manager', ['n'.repeat(BSP_LIMITS.name + 1)]: '0' }); },
     'model 0 leaf count': (b) => { b.modelsI[13] = b.numLeaves; },
   };
   assert.doesNotThrow(() => validateBSP(fresh()));
@@ -59,6 +66,10 @@ Deno.test('broken indices, cycles, deep trees and far coordinates are turned awa
   const deep = fresh();
   assert.throws(() => validateBSP(deep, { ...BSP_LIMITS, depth: 3 }), /too deep/);
   assert.throws(() => validateBSP(fresh(), { ...BSP_LIMITS, models: 2 }), /too many models/);
+  assert.throws(() => validateBSP(fresh(), { ...BSP_LIMITS, headSquares: 100 }), /too deep together/);
+  const { entityBytes: _, ...rest } = BSP_LIMITS;
+  assert.doesNotThrow(() => parseBSP(PLAYGROUND.slice().buffer, { ...rest, entityBytes: 1 << 20 }));
+  assert.throws(() => parseBSP(PLAYGROUND.slice().buffer, { ...rest, entityBytes: 100 }), /entity text is too long/);
   assert.throws(() => parseUntrustedBSP(new Uint8Array(64).buffer), /bsp: /, 'not a map');
 });
 
@@ -164,4 +175,56 @@ Deno.test('fuzz: a mangled map is refused or plays', () => {
   }
   assert.ok(played > 3, `some files got through (${played})`);
   assert.equal(errors, 0, 'no tick failed');
+});
+
+// Each leaf's faces are walked every frame it is in view: 1,497 leaves naming all 65,535
+// marksurfaces were 311 ms a frame.
+Deno.test('leaves do not share marksurfaces', () => {
+  const b = parseBSP(Deno.readFileSync(new URL('cs_polaris.bsp', MAPS)).buffer); // (ours with visibility: it has some)
+  assert.doesNotThrow(() => validateBSP(b));
+  for (const i of [1, 2]) {
+    b.leavesI16[i * 14 + 10] = 0;
+    b.leavesI16[i * 14 + 11] = b.marksurfaces.length;
+  }
+  assert.throws(() => validateBSP(b), /leaves share faces/);
+});
+
+Deno.test('fitsNearA answers as the full trace does, and gives up after its walks', () => {
+  const bsp = parseBSP(PLAYGROUND.slice().buffer), world = CollisionWorld.fromBSP(bsp), rand = seeded(5), A = new Float64Array(3);
+  for (let i = 1; i < world.ents.length; i += 2) { // half of the entities turned
+    const e = world.ents[i];
+    world.setTransform(i, e.ox, e.oy, e.oz, rotationFromAngles(0, i * 23, 0));
+  }
+  let solid = 0;
+  for (let n = 0; n < 6000; n++) {
+    const e = n % world.ents.length, B = world.bounds;
+    for (let k = 0; k < 3; k++) {
+      const lo = e ? B[e * 6 + k] : bsp.modelsF[k], hi = e ? B[e * 6 + 3 + k] : bsp.modelsF[3 + k];
+      A[k] = lo - 20 + rand() * (hi - lo + 40);
+    }
+    const hull = [HULL_POINT, HULL_STAND, HULL_DUCK][n % 3], fits = hullFits(world, hull, A[0], A[1], A[2]);
+    if (n % 5 === 0) fitSearch();
+    assert.equal(fitsNearA(world, hull, A), fits, `${A} hull ${hull}`);
+    solid += fits ? 0 : 1;
+  }
+  assert.ok(solid > 500 && solid < 5500, `${solid} of 6000 solid`);
+});
+
+// A player inside hundreds of func_walls tried 109 places against every one, each command:
+// 16 of them were 280 ms a tick, on a map with nothing crafted in it.
+Deno.test('a player stuck in hundreds of brush entities walks a bounded number of trees', () => {
+  const bsp = yard((map) => {
+    for (let k = 0; k < 100; k++) map.brushEntity({ classname: 'func_wall' }, [box(-1000, -500, 20 + k * 0.01, 1000, 500, 120, 'steel')]);
+  });
+  const { game, c, run, put } = walker(bsp);
+  put(0, 0, 0);
+  // Every tree walked reads its entity's kind first.
+  let reads = 0;
+  for (let i = 1; i < game.world.ents.length; i++) {
+    const e = game.world.ents[i], kind = e.kind;
+    Object.defineProperty(e, 'kind', { get: () => (reads++, kind), configurable: true });
+  }
+  run(4);
+  assert.ok(Math.abs(c.player.ps.f[PS_ORIGIN]) < 1, 'still stuck');
+  assert.ok(reads / 4 < 109 * 100 / 4, `${reads / 4} entities a command`);
 });

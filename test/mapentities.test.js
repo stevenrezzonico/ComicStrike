@@ -4,8 +4,8 @@
 // compiled yards.
 import assert from 'node:assert/strict';
 import { box, NONE } from '../shared/bspwriter.js';
-import { MAX_FIRES, TEXT_LINES, MOVER_SPIN } from '../shared/doors.js';
-import { TICK_RATE } from '../shared/constants.js';
+import { MAX_FIRES, TEXT_LINES, MOVER_SPIN, PUSH_TRACES } from '../shared/doors.js';
+import { TICK_RATE, IN_FORWARD } from '../shared/constants.js';
 import { PS_ORIGIN, PS_VEL } from '../shared/pmove.js';
 import { TEAM_T, TEAM_CT } from '../shared/player.js';
 import { Reader, Writer, S2C_CHAT, CHAT_MAP, CHAT_CONSOLE, readChat } from '../shared/protocol.js';
@@ -14,7 +14,7 @@ import { FX_BLAST } from '../shared/grenades.js';
 import { mapBuying, teamMayBuy } from '../shared/economy.js';
 import { Game } from '../server/game.js';
 import { fogOf } from '../client/gl/renderer.js';
-import { yard, walker, quiet, joinClient } from './harness.js';
+import { yard, walker, quiet, joinClient, runInputs, teleport } from './harness.js';
 
 const trigger = (map, keys, x0, y0, x1, y1) => map.brushEntity(keys, [box(x0, y0, 0, x1, y1, 100, NONE)]);
 const bsp = yard((map) => {
@@ -238,4 +238,45 @@ Deno.test('a hostile map\'s logic stays bounded: explosions sharing a name, game
   // A fan whose speed is a word: still and solid (atof reads 0), not NaN.
   const d = game.doors, k = Array.from({ length: d.count }, (_, i) => i).find((i) => d.kind[i] === MOVER_SPIN);
   assert.ok(k >= 0 && d.frac(k, game.tick) === 0, 'the fan stands still at its start');
+});
+
+// A loop firing 250 explosions a tick over 16 players traced to each of them every time (only
+// breakables were paid for): 420 ms a tick behind 450 func_walls.
+Deno.test('a looping pile of explosions pays the fire budget for every player it traces to', () => {
+  const pile = yard((map) => {
+    map.point({ classname: 'multi_manager', targetname: 'loop', loop: '0.001', boom: '0', origin: '0 0 64' });
+    for (let i = 0; i < 250; i++) {
+      map.point({ classname: 'env_explosion', targetname: 'boom', iMagnitude: '1000', spawnflags: '6', origin: `0 0 ${200 + i}` });
+    }
+  });
+  const g = quiet(() => new Game('test', pile, { rounds: false })), w = new Writer();
+  for (let i = 0; i < 10; i++) quiet(() => joinClient(g, w, `p${i}`, i & 1 ? TEAM_CT : TEAM_T));
+  g.step();
+  let blasts = 0;
+  const blast = g.blast.bind(g);
+  g.blast = (...a) => (blasts++, blast(...a));
+  g.hurtBy = () => {}; // (they stay alive)
+  g.logic.fireAt(g.tick, 'loop', null, 0);
+  g.step();
+  const before = blasts;
+  g.step();
+  assert.ok(blasts - before >= 3, `${blasts - before}: a map's few explosions at once still go off`);
+  assert.ok(blasts - before <= MAX_FIRES / 10, `${blasts - before} explosions in a tick`);
+});
+
+// 64 crates on one spot, 16 players walking into them: 60-190 ms a tick.
+Deno.test('shoved crates trace a bounded amount a tick', () => {
+  const crates = yard((map) => {
+    for (let i = 0; i < 64; i++) map.brushEntity({ classname: 'func_pushable' }, [box(0, -128, 0, 256, 128, 40, 'steel')]);
+  });
+  const g = quiet(() => new Game('test', crates, { rounds: false })), w = new Writer();
+  const list = Array.from({ length: 10 }, (_, i) => quiet(() => joinClient(g, w, `p${i}`, i & 1 ? TEAM_CT : TEAM_T)));
+  list.forEach((c, i) => {
+    teleport(c, -17, -120 + i * 25, 36);
+    c.input = { buttons: IN_FORWARD, pitch: 0, yaw: 0 };
+  });
+  runInputs(g, w, list, 1);
+  runInputs(g, w, list, 1);
+  assert.ok(g.doors.pushTraces > 0, 'they push');
+  assert.ok(g.doors.pushTraces < PUSH_TRACES + 200, `${g.doors.pushTraces} traces`);
 });

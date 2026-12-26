@@ -2633,7 +2633,7 @@ con.hint('callvote', (i, a) => {
   if (i === 2 && a[1] === 'kick' && net) { // a name several share goes by #id (the server refuses it)
     const ns = net.names;
     return ns.flatMap((n, id) => (!n || id === selfId || /^BOT /.test(n) ? []
-      : ns.indexOf(n) !== ns.lastIndexOf(n) || /[";]|\/\//.test(n) ? [[`#${id}`, n]] : [n]));
+      : ns.indexOf(n) !== ns.lastIndexOf(n) || /^#|[";]|\/\//.test(n) ? [[`#${id}`, n]] : [n]));
   }
   if (i === 2 && a[1] === 'changelevel') return mapNames || [];
   return [];

@@ -192,14 +192,16 @@ float line(float v, float c, float w, float fw) {
 
 // A few short hatch strokes in some cells of a blank wall, as a comic artist marks plaster:
 // three diagonal dashes about a random point of one cell in five, gone where they would crowd.
-float wallMarks(float seed) {
+// None on ceilings and slopes, where the cells are lines, nor on doors, lifts and fans: the
+// cells stand still in the world, so the strokes ran over a moving face.
+float wallMarks(float seed, uint flags) {
   // In world units on the wall's plane, cells of 160: in texture cells, a texture the mapper
   // scaled up drew strokes across half the screen.
   vec3 n = normalize(v_nrm);
   vec2 c = vec2(dot(v_pos.xy, normalize(vec2(-n.y, n.x) + 1e-5)), v_pos.z) / 160.0, cell = floor(c);
   vec2 fw = fwidth(c);
   float h = h21(cell + seed * 3.1);
-  if (h < 0.78) return 0.0;
+  if (h < 0.78 || abs(n.z) > 0.7 || (flags & 256u) != 0u) return 0.0;
   vec2 p = fract(c) - (0.3 + 0.4 * vec2(h21(cell + 7.0), h21(cell + 13.0)));
   vec2 q = vec2(p.x + p.y, p.y - p.x) * 0.7071;
   float sp = 0.07, k = floor(q.y / sp + 0.5);
@@ -218,20 +220,26 @@ vec3 crispLight(vec2 uv) {
   vec2 t = uv * vec2(textureSize(u_lightmap, 0)) - 0.5;
   vec3 lin = texture(u_lightmap, uv).rgb;
   // (derivatives before the branch) how much the light changes over a texel along the screen
-  float fl = fwidth(dot(lin, vec3(0.3, 0.59, 0.11)));
-  float step1 = fl / max(max(fwidth(t.x), fwidth(t.y)), 1e-4);
-  if (step1 < 0.05) return lin;
+  vec2 px = fwidth(t);
+  float m = max(max(px.x, px.y), 1e-4);
+  // (not close up: the GPU filters in 256 steps a texel, so there this change is 0 on most
+  // pixels, and those taking the plain light drew thin rings on shaded floors)
+  if (fwidth(dot(lin, vec3(0.3, 0.59, 0.11))) < 0.05 * m && m > 0.04) return lin;
   ivec2 a = ivec2(floor(t)), b = ivec2(ceil(t)); // (ceil: no gap texel past a face's block)
   vec3 c0 = texelFetch(u_lightmap, a, 0).rgb, c1 = texelFetch(u_lightmap, ivec2(b.x, a.y), 0).rgb;
   vec3 c2 = texelFetch(u_lightmap, ivec2(a.x, b.y), 0).rgb, c3 = texelFetch(u_lightmap, b, 0).rgb;
   vec4 l = vec4(dot(c0, vec3(0.3, 0.59, 0.11)), dot(c1, vec3(0.3, 0.59, 0.11)),
     dot(c2, vec3(0.3, 0.59, 0.11)), dot(c3, vec3(0.3, 0.59, 0.11)));
   float lo = min(min(l.x, l.y), min(l.z, l.w)), hi = max(max(l.x, l.y), max(l.z, l.w));
-  float k = smoothstep(0.1, 0.2, hi - lo);
-  if (k <= 0.0) return lin;
+  if (hi - lo <= 0.1) return lin;
+  // The filtered light and its change a pixel, worked out from the texels (exact close up).
+  vec2 f = t - vec2(a);
+  float mid = mix(mix(l.x, l.y, f.x), mix(l.z, l.w, f.x), f.y);
+  float fl = abs(mix(l.y - l.x, l.w - l.z, f.y)) * px.x + abs(mix(l.z - l.x, l.w - l.y, f.x)) * px.y;
+  float k = smoothstep(0.1, 0.2, hi - lo) * smoothstep(0.05, 0.1, fl / m);
   vec3 dim = l.x == lo ? c0 : l.y == lo ? c1 : l.z == lo ? c2 : c3;
   vec3 lit = l.x == hi ? c0 : l.y == hi ? c1 : l.z == hi ? c2 : c3;
-  float x = (dot(lin, vec3(0.3, 0.59, 0.11)) - lo) / (hi - lo);
+  float x = (mid - lo) / (hi - lo);
   float w = clamp(fl / (hi - lo), 0.01, 0.25);
   return mix(lin, mix(dim, lit, smoothstep(0.5 - w, 0.5 + w, x)), k);
 }
@@ -277,7 +285,7 @@ vec3 surface(uint mat, vec2 uv, vec2 fw, vec3 base, float seed, uint flags, floa
   float fwm = max(fw.x, fw.y);
   if (mat == 0u) { // PLASTER
     if (vnoise(s * 3.0) > 0.74) dark = 0.22 * up;
-    if (up < 0.5 && u_look.y > 0.0) ink = wallMarks(seed);
+    if (up < 0.5 && u_look.y > 0.0) ink = wallMarks(seed, flags);
     return base;
   } else if (mat == 1u) { // CONCRETE
     if (vnoise(s * 3.0) > 0.72) dark = 0.22 * up;
@@ -300,7 +308,7 @@ vec3 surface(uint mat, vec2 uv, vec2 fw, vec3 base, float seed, uint flags, floa
     return base * (0.94 + 0.12 * h21(floor(b) + seed));
   } else if (mat == 4u) { // GROUND
     if (vnoise(s * 2.5) > 0.7) dark = 0.22 * up;
-    if (up < 0.5 && u_look.y > 0.0) ink = wallMarks(seed); // (sandstone walls: de_dust2's)
+    if (up < 0.5 && u_look.y > 0.0) ink = wallMarks(seed, flags); // (sandstone walls: de_dust2's)
     return base;
   } else if (mat == 5u) { // FOLIAGE
     float n = vnoise(s * 6.0);

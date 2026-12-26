@@ -26,7 +26,7 @@ import { Rooms, RoomError, readBody } from './rooms.js';
 import { adminResponse } from './admin.js';
 import { parseBSP } from '../shared/bsp.js';
 import { TICK_RATE } from '../shared/constants.js';
-import { Writer, writeReject, helloRoom } from '../shared/protocol.js';
+import { Reader, Writer, readHello, writeReject, helloRoom } from '../shared/protocol.js';
 
 const ROOT = new URL('../', import.meta.url);
 const ROOT_PATH = fileURLToPath(ROOT);
@@ -110,6 +110,10 @@ const transport = listen({ hostname: BIND, port: GAME_PORT, cert: certInfo.cert,
         if (code === null) return;
         const room = rooms.get(code);
         if (!room) return refuse(code ? 'no such room: it may have closed' : 'this server plays in rooms: pick one in Play Online');
+        // Judged before it takes a slot: on a full server that slot was a bot's, gone for a
+        // HELLO with a bad password.
+        const why = room.host.game.refusal({ session }, readHello(new Reader().set(bytes.subarray(1))));
+        if (why) return refuse(why);
         if (!sessionsByAddress.add(session.address)) return refuse('too many players from your address');
         game = room.host.game; // a map change replaces the game; this session stays with its own
         client = game.connect(session);

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { Console, parse, releaseOf, FCVAR_ARCHIVE, FCVAR_PROTECTED } from '../shared/cvars.js';
+import { ALIAS_NAME, Console, parse, releaseOf, FCVAR_ARCHIVE, FCVAR_PROTECTED } from '../shared/cvars.js';
 
 function make() {
   const lines = [];
@@ -198,4 +198,13 @@ Deno.test('a saved value cannot carry a command', () => {
   con.exec(saved, { print: () => {} });
   assert.deepEqual(ran, []);
   assert.equal(con.get('name').value, 'x bind mouse1 disconnect');
+});
+
+Deno.test('alias: a long name is refused (256 of 4,000 characters made every find 100 ms)', () => {
+  const out = [], con = new Console((s) => out.push(s));
+  con.exec(`alias ${'a'.repeat(ALIAS_NAME)} "echo hi"`);
+  assert.equal(con.aliases.size, 1);
+  con.exec(`alias ${'a'.repeat(ALIAS_NAME + 1)} "echo hi"`);
+  assert.equal(con.aliases.size, 1);
+  assert.match(out.join(), /name is too long/);
 });

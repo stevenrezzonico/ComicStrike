@@ -39,6 +39,8 @@ export const FLAG_ENTITY = 8; // a brush entity's face: drawn a hair nearer than
 const SKIP = new Set(['sky', 'aaatrigger', 'clip', 'null', 'origin', 'hint', 'skip', 'bevel', '{invisible', 'noclip',
   '{blue', '{wallinv', '{wallinv2', '{wallinv3']);
 
+const WATER_RGB = [40, 70, 80]; // water no WAD or map here measured: by name, and every `!` liquid
+
 // First match wins. [substrings, material, base rgb]
 const RULES = [
   // Names a shorter key below would misread: wallpaper ('paper': a poster), murals (a whole
@@ -47,7 +49,7 @@ const RULES = [
   [['wallpaper', 'wall_paper', 'wlpaper', 'brdr', 'salmon', 'mural'], MAT.PLASTER, [170, 155, 130]],
   [['crate'], MAT.CRATE, [140, 105, 60]],
   [['wdwall'], MAT.WOOD, [125, 90, 55]],
-  [['water'], MAT.WATER, [40, 70, 80]],
+  [['water'], MAT.WATER, WATER_RGB],
   [['snow', 'ice0'], MAT.SNOW, [215, 220, 228]],
   [['light', 'lght', 'lgt', 'lamp', 'lite', 'lantern'], MAT.LIGHT, [250, 240, 205]],
   [['glass', 'window', 'wndw', 'wndwn', 'cuwnd', 'wdw', 'winl', 'stuccowin', 'concyelwin'], MAT.WINDOW, [70, 85, 100]],
@@ -120,7 +122,7 @@ export function classify(name) {
   let rgb = null;
   if (forced >= 0) {
     mat = forced;
-    rgb = RULES[0][2];
+    rgb = WATER_RGB;
   } else {
     for (const [keys, m, color] of RULES) {
       if (keys.some((k) => base.includes(k))) {

@@ -29,6 +29,9 @@ const RCON_OUTPUT = 65536;
 // A 4 KB line costs 3-6 ms of the thread every room shares: 160-340 a second froze them all.
 const RCON_LINES_PER_SECOND = 10;
 const RCON_LINES_BURST = 20;
+// Milliseconds a line may run before it counts as one more (a second's worth at most: a map
+// change takes half a second): 256 `find` in one line are 15 ms, 20 such lines were 0.3 s.
+const RCON_LINE_MS = 2;
 // sv_password's most: what a HELLO carries (Writer.str, shared/protocol.js). Longer, it never
 // matched, and every try counted as a bad guess.
 export const PASSWORD_BYTES = 63;
@@ -586,7 +589,9 @@ export class Host {
   redacted(command) {
     const lines = parse(command), words = lines.flat().join(' ').toLowerCase(); // (as run: `sv_pass"word"` is sv_password)
     const secret = [...this.con.cvars.values()].some((cv) => cv.flags & FCVAR_PROTECTED && words.includes(cv.name));
-    return secret ? lines.map((a) => (a.length > 1 ? `${a[0]} ***` : a[0])).join('; ') : command;
+    const line = secret ? lines.map((a) => (a.length > 1 ? `${a[0]} ***` : a[0])).join('; ') : command;
+    // deno-lint-ignore no-control-regex
+    return line.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' '); // (a line break wrote log lines of its own)
   }
 
   // Why rcon from `address` with `password` may not run now: '' when it may, null for a
@@ -606,15 +611,23 @@ export class Host {
     return '';
   }
 
-  // Runs a command line as rcon does (its budget, its output cut at RCON_OUTPUT, at most
-  // RCON_LINES_PER_SECOND lines) and returns what it printed. `client`: the player it runs as
-  // (bot_place), or null.
-  capture(command, client = null) {
+  // Takes one of the lines rcon and the admin page may run now (capture, the page's catalog):
+  // '' when there is one, else why not.
+  lineRefusal() {
     const now = this.now();
     this.lineTokens = Math.min(RCON_LINES_BURST, this.lineTokens + (now - this.lineAt) * RCON_LINES_PER_SECOND / 1000);
     this.lineAt = now;
     if (this.lineTokens < 1) return `rcon: too many commands (${RCON_LINES_PER_SECOND} lines a second at most), try again in a moment`;
     this.lineTokens--;
+    return '';
+  }
+
+  // Runs a command line as rcon does (its budget, its output cut at RCON_OUTPUT, at most
+  // RCON_LINES_PER_SECOND lines) and returns what it printed. `client`: the player it runs as
+  // (bot_place), or null.
+  capture(command, client = null) {
+    const refused = this.lineRefusal(), start = this.now();
+    if (refused) return refused;
     const out = [];
     let left = RCON_OUTPUT;
     const print = (s) => {
@@ -626,15 +639,17 @@ export class Host {
       this.con.exec(command, ctx);
     } finally {
       this.execCtx = null;
+      this.lineTokens -= Math.min(RCON_LINES_PER_SECOND, (this.now() - start) / RCON_LINE_MS);
     }
     return out.join('\n');
   }
 
-  // A player by `#id` or by name; null when no one, or several, have that name (everyone
-  // who never changed it is "player": the first of them was kicked).
+  // A player by `#id` (digits: a player named "#foo" is a name) or by name; null when no one,
+  // or several, have that name (everyone who never changed it is "player": the first of them
+  // was kicked).
   findClient(q) {
     const g = this.game;
-    if (q.startsWith('#')) return g.clients[+q.slice(1)] || null;
+    if (/^#\d+$/.test(q)) return g.clients[+q.slice(1)] || null;
     const named = g.clients.filter((c) => c && c.joined && c.name === q);
     return named.length === 1 ? named[0] : null;
   }

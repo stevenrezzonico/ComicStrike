@@ -97,6 +97,7 @@ export const quote = (s) => `"${String(s).replaceAll('"', "'").replace(/[\u0000-
 
 // A room's uploader holds its rcon password: aliases are kept for good.
 export const MAX_ALIASES = 256;
+export const ALIAS_NAME = 64; // characters of one's name: 256 of 4,000 each made every `find` 100 ms
 
 export class Console {
   // print(text): where output goes unless a call passes ctx.print.
@@ -124,6 +125,8 @@ export class Console {
         for (const [k, v] of this.aliases) this.out(ctx, `${k} : ${v}`);
       } else if (a.length === 2) {
         this.out(ctx, this.aliases.has(a[1].toLowerCase()) ? this.aliases.get(a[1].toLowerCase()) : 'no such alias');
+      } else if (a[1].length > ALIAS_NAME) {
+        this.out(ctx, `the alias name is too long (${ALIAS_NAME} characters at most)`);
       } else if (!this.aliases.has(a[1].toLowerCase()) && this.aliases.size >= MAX_ALIASES) {
         this.out(ctx, 'too many aliases');
       } else {

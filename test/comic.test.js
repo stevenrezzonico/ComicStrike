@@ -213,3 +213,9 @@ Deno.test('the lightmap atlas stops growing at its limit', () => {
   assert.ok(placed > 0 && placed < 1000);
   assert.ok(atlas.height <= ATLAS_MAX_H, `${atlas.height}`);
 });
+
+Deno.test('wall marks: walls that stand still only (lines on ceilings, sliding over a moving door)', () => {
+  const fn = WORLD_FS.slice(WORLD_FS.indexOf('float wallMarks('), WORLD_FS.indexOf('vec3 crispLight('));
+  assert.match(fn, /abs\(n\.z\) > 0\.7/);
+  assert.match(fn, /\(flags & 256u\) != 0u\) return 0\.0/);
+});

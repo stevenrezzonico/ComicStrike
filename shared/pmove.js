@@ -9,7 +9,7 @@ import {
 } from './constants.js';
 import { CONTENTS_EMPTY, CONTENTS_WATER, CONTENTS_SLIME, isLiquid } from './bsp.js';
 import {
-  Trace, tracePlayerA, traceHullA, traceEntity, entityContents, pointContentsP,
+  Trace, tracePlayerA, traceEntity, entityContents, pointContentsP, fitSearch, fitsNearA,
   HULL_STAND, HULL_DUCK, HULL_POINT, HULL_MINS, HULL_MAXS, ENT_LADDER, ENT_BODY_BASE, BODY_FIELDS,
 } from './trace.js';
 
@@ -184,12 +184,6 @@ export const touched = new Int32Array(4);
 export let touchedCount = 0;
 const planes = new Float64Array(MAX_CLIP_PLANES * 3);
 
-// True if the hull `h` fits at TR[0..2] (= TR[3..5]): hullFits without doubles crossing the call.
-const fitTr = new Trace();
-function fitsAt(h) {
-  traceHullA(W, h, TR, fitTr);
-  return !fitTr.startsolid;
-}
 
 // The world, the brush entities and the other players (`world.bodies`), from TR[0..2] to
 // TR[3..5], which the callers write (the ends as an array: see trace.js, traceHullA; as six
@@ -681,8 +675,9 @@ function duck(buttons) {
   if (hull === HULL_DUCK) {
     M.rise = 18;
     if (!onGround) M.rise = 18 - MOVE.crouchJumpRaise;
-    TR[0] = TR[3] = M.ox; TR[1] = TR[4] = M.oy; TR[2] = TR[5] = M.oz + M.rise;
-    if (!fitsAt(HULL_STAND)) {
+    TR[0] = M.ox; TR[1] = M.oy; TR[2] = M.oz + M.rise;
+    fitSearch();
+    if (!fitsNearA(W, HULL_STAND, TR)) {
       M.duckAmount = 1; // no room to stand
       return;
     }
@@ -698,16 +693,17 @@ function duck(buttons) {
 
 // Nudges a stuck player out of solid geometry (GoldSrc PM_CheckStuck, simplified).
 function unstick() {
-  TR[0] = TR[3] = M.ox; TR[1] = TR[4] = M.oy; TR[2] = TR[5] = M.oz;
-  if (fitsAt(hull)) return;
+  TR[0] = M.ox; TR[1] = M.oy; TR[2] = M.oz;
+  fitSearch();
+  if (fitsNearA(W, hull, TR)) return;
   for (let r = 1; r <= 18; r++) {
     for (let k = 0; k < 7; k++) {
       const dx = k === 1 ? r : k === 2 ? -r : 0;
       const dy = k === 3 ? r : k === 4 ? -r : 0;
       const dz = k === 0 ? r : k === 5 ? -r : 0;
       if (k === 6) continue;
-      TR[0] = TR[3] = M.ox + dx; TR[1] = TR[4] = M.oy + dy; TR[2] = TR[5] = M.oz + dz;
-      if (fitsAt(hull)) {
+      TR[0] = M.ox + dx; TR[1] = M.oy + dy; TR[2] = M.oz + dz;
+      if (fitsNearA(W, hull, TR)) {
         M.ox += dx; M.oy += dy; M.oz += dz;
         return;
       }

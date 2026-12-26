@@ -10,7 +10,7 @@ import { FX_HE, FX_FLASH, FX_SMOKE } from '../shared/grenades.js';
 import { BOMB_PLANTED } from '../shared/bomb.js';
 import { PHASE_LIVE, END_DEFUSE, END_RESCUE } from '../shared/economy.js';
 import { HS_CARRIED, HS_RESCUED } from '../shared/hostages.js';
-import { Nav, EDGE_WALK } from '../shared/nav.js';
+import { Nav, EDGE_WALK, PATH_NODES } from '../shared/nav.js';
 import { Writer, MAX_PLAYERS } from '../shared/protocol.js';
 import { Host } from '../server/host.js';
 import { loadMap, mapOrNull, readCfg, seeded, joinClient, sendCmd, teleport } from './harness.js';
@@ -677,4 +677,40 @@ Deno.test('bots: a zone with no navigation inside gives the nearest node', () =>
   const k = nav.random(rnd, [-64, -64, 4000, 64, 64, 4100]); // high over the middle: no floor there
   assert.ok(k >= 0);
   for (let j = 0; j < nav.count; j++) assert.ok(Math.hypot(nav.x[j], nav.y[j], nav.z[j] - 4000) >= Math.hypot(nav.x[k], nav.y[k], nav.z[k] - 4000));
+});
+
+// An uploaded map of 120,000 nodes with a site behind a wall: every bot searched it all every
+// 2 s, 116 ms a tick.
+Deno.test('bots: long failed searches are spread over the ticks and tried less and less', () => {
+  const { g, run, host } = setup('de_playground', 'bot_dont_shoot 1');
+  host.con.exec('bot_add_t; bot_add_ct; bot_add_t; bot_add_ct');
+  g.bots.ensureNav();
+  const nav = g.bots.nav, searchers = new Set(), at = [];
+  let bot = null;
+  for (const b of g.bots.list) {
+    const think = b.think.bind(b);
+    b.think = () => (bot = b, think());
+  }
+  nav.path = (_a, b) => { // no way, after 24,576 nodes
+    nav.searched = 0;
+    if (b < 0) return 0;
+    searchers.add(bot);
+    at.push(g.tick);
+    nav.searched = 24576;
+    return 0;
+  };
+  const start = g.tick;
+  run(64 * 30);
+  assert.equal(searchers.size, 4, 'every bot gets its turn');
+  assert.ok(at.every((t, i) => i === 0 || t > at[i - 1]), 'never two such searches in a tick');
+  const late = at.filter((t) => t > start + 64 * 15).length;
+  assert.ok(late <= 4 * 2, `${late} searches in the last 15 s`);
+});
+
+Deno.test('nav: a path search gives up past PATH_NODES, more than any map here holds', () => {
+  const bsp = loadMap('de_inkwell'), nav = new Nav(bsp, CollisionWorld.fromBSP(bsp));
+  assert.ok(nav.count < PATH_NODES, `${nav.count} nodes`);
+  const out = new Int32Array(8192);
+  nav.path(0, nav.count - 1, out);
+  assert.ok(nav.searched > 0 && nav.searched <= nav.count);
 });

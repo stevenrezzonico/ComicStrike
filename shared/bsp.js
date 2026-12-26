@@ -109,6 +109,7 @@ export function parseBSP(buffer, limits = null) {
       throw new Error(`bsp: lump ${i} out of bounds`);
     }
   }
+  if (limits && lumpLen[0] > limits.entityBytes) throw new Error('bsp: the entity text is too long');
   const raw = (lump, Ctor) => lumpView(buffer, lumpOfs[lump], lumpLen[lump], Ctor);
   const records = (lump, size) => {
     if (lumpLen[lump] % size !== 0) throw new Error(`bsp: lump ${lump} size not a multiple of ${size}`);
@@ -215,6 +216,7 @@ export function parseBSP(buffer, limits = null) {
 // Limits for a map from outside (a player's own file, a room on the server): every engine
 // part trusts indices, recursion depth and sizes, so a file is checked before any of them
 // sees it. Real maps stay far inside these (GoldSrc's own limits are lower).
+const NAME_KEYS = new Set(['targetname', 'target', 'killtarget', 'master']);
 export const BSP_LIMITS = {
   coord: 16384, // |x|, |y|, |z| of every vertex and model bound (the floor grids cover the map)
   depth: 256, // BSP tree depth (the traces recurse; Valve's deepest is 82, our compiler's 72)
@@ -223,12 +225,20 @@ export const BSP_LIMITS = {
   lightmap: 256, // lightmap texels along a face's side
   entities: 8192,
   entityKeys: 65536, // keys of all entities together (de_torn has the most here: 3,579)
+  entityBytes: 1 << 20, // the entity lump's text (76 KB at most here): 23 MB of `}` parsed for 2 s
   textures: 8192,
   // Levels below the model heads, summed per hull: a trace may walk every model whose bounds
   // it meets, and 511 models sharing one 256-deep chain were 131k nodes a trace (de_piranesi
-  // has the most here, 3,165).
-  heads: 16384,
+  // has the most here, 3,165; at 16,384 a player stuck in 62 such models was 20-28 ms a tick).
+  heads: 4096,
+  // Their squares, summed per hull: a trace crossing a chain's planes goes back up it for the
+  // point where it is clear, so 62 chains 256 deep were 60-145 ms a tick for one player
+  // (de_piranesi has the most here, 57,211).
+  headSquares: 1 << 17,
   value: 4096, // characters in one entity value (de_inferno's wad list has the most here: 814)
+  // Characters in a key or a name entities fire (17 at most here): every fire compares its name
+  // with every mover's and trigger's, 4,000 characters each were 40 ms a tick.
+  name: 128,
 };
 
 // Throws unless every index in the parsed map points inside its lump, the trees are trees
@@ -277,12 +287,14 @@ export function validateBSP(b, L = BSP_LIMITS) {
     }
   }
   for (let i = 0; i < b.marksurfaces.length; i++) if (b.marksurfaces[i] >= b.numFaces) fail(`marksurface ${i}`);
+  let marks = 0; // leaves own their marksurfaces (WorldVis walks each visible leaf's every frame)
   for (let i = 0; i < b.numLeaves; i++) {
     const contents = b.leavesI32[i * 7], vis = b.leavesI32[i * 7 + 1];
     const first = b.leavesI16[i * 14 + 10] & 0xffff, n = b.leavesI16[i * 14 + 11] & 0xffff;
     if (contents > -1 || contents < -15) fail(`leaf ${i} contents`);
     if (vis >= b.visibility.length) fail(`leaf ${i} visibility`);
     if (first + n > b.marksurfaces.length) fail(`leaf ${i} faces`);
+    if ((marks += n) > b.marksurfaces.length) fail('leaves share faces');
   }
   // Model 0's leaf count sizes a visibility row (client/gl/worldvis.js).
   if (!(b.modelsI[13] >= 0 && b.modelsI[13] < b.numLeaves)) fail('model 0 leaf count');
@@ -312,16 +324,20 @@ export function validateBSP(b, L = BSP_LIMITS) {
   const clipLevels = checkTree(b.numClipnodes, (i, k) => b.clipnodesI16[i * 4 + 2 + k], L.depth, fail, 'clipnode');
   if (b.numModels > L.models) fail('too many models');
   let modelFaces = 0;
-  const levels = [0, 0, 0, 0]; // per hull, below every model's head (L.heads)
+  const levels = [0, 0, 0, 0], squares = [0, 0, 0, 0]; // per hull, below every model's head (L.heads, L.headSquares)
+  const count = (h, n) => {
+    levels[h] += n;
+    squares[h] += n * n;
+  };
   for (let m = 0; m < b.numModels; m++) {
     for (let k = 0; k < 9; k++) if (!finite(b.modelsF[m * 16 + k], L.coord * 2)) fail(`model ${m} bounds`);
     const h0 = modelHeadnode(b, m, 0);
     if (h0 >= b.numNodes || (h0 < 0 && -h0 - 1 >= b.numLeaves)) fail(`model ${m} head node`);
-    if (h0 >= 0) levels[0] += nodeLevels[h0];
+    if (h0 >= 0) count(0, nodeLevels[h0]);
     for (let h = 1; h < 4; h++) {
       const head = modelHeadnode(b, m, h);
       if (head >= b.numClipnodes || head < -15) fail(`model ${m} hull ${h}`);
-      if (head >= 0) levels[h] += clipLevels[head];
+      if (head >= 0) count(h, clipLevels[head]);
     }
     if (modelFirstFace(b, m) < 0 || modelNumFaces(b, m) < 0 || modelFirstFace(b, m) + modelNumFaces(b, m) > b.numFaces) {
       fail(`model ${m} faces`);
@@ -329,7 +345,7 @@ export function validateBSP(b, L = BSP_LIMITS) {
     modelFaces += modelNumFaces(b, m); // overlapping models would each be meshed again
   }
   if (modelFaces > b.numFaces) fail('model faces overlap');
-  for (let h = 0; h < 4; h++) if (levels[h] > L.heads) fail(`hull ${h} model trees too deep together`);
+  for (let h = 0; h < 4; h++) if (levels[h] > L.heads || squares[h] > L.headSquares) fail(`hull ${h} model trees too deep together`);
   if (b.entities.length > L.entities) fail('too many entities');
   const named = new Uint8Array(b.numModels); // one entity a model: 8,000 naming one were 8,000 to trace
   for (const e of b.entities) {
@@ -342,7 +358,8 @@ export function validateBSP(b, L = BSP_LIMITS) {
     // Only the first four words, all the readers take (`_light`): one 23 MB value of `1 1 1 ...`
     // was 11.5 M numbers to check, at every room upload.
     for (const k in e) {
-      if (e[k].length > L.value) fail(`entity key ${k} too long`);
+      if (k.length > L.name) fail('an entity key is too long');
+      if (e[k].length > (NAME_KEYS.has(k) ? L.name : L.value)) fail(`entity key ${k} too long`);
       for (const tok of e[k].trim().split(/\s+/, 4)) { // as parseVec3 reads them: a tab split no number
         const v = Number(tok);
         if (!Number.isNaN(v) && !(Math.abs(v) <= 1e38)) fail(`entity key ${k}`);

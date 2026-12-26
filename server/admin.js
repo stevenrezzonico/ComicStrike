@@ -53,7 +53,10 @@ export async function adminResponse(req, url, { address, hostFor }) {
   const refused = host.rconRefusal(address, password, 'the admin page') // (it adds the address);
   if (refused !== '') return json({ error: refused ?? 'Bad rcon_password.' }, 403);
   if (op === 'state') return json(host.adminState());
-  if (op === 'catalog') return json(host.con.catalog());
+  if (op === 'catalog') {
+    const busy = host.lineRefusal(); // (it costs a line's time)
+    return busy ? json({ error: busy }, 429) : json(host.con.catalog());
+  }
   const command = await readText(req, ADMIN_BODY);
   if (command === null) return json({ error: `the command is too long (${ADMIN_BODY} bytes at most)` }, 413);
   console.log(`rcon from the admin page (${address}): ${host.redacted(command)}`);

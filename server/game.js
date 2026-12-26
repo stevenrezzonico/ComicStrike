@@ -11,12 +11,12 @@ import { ARMS_RACE, DEMOLITION, armLevel } from '../shared/progression.js';
 import { modeOfRules, MODE } from '../shared/modes.js';
 import {
   CollisionWorld, Trace, traceHull, hullFits, setBody, clearBodies, pointContents, entityContents, HULL_STAND, HULL_DUCK,
-  HULL_POINT,
+  HULL_POINT, traceCost,
 } from '../shared/trace.js';
 import {
   EXPLODE_RANGE, blastDamage, SF_BREAK_TOUCH, SF_BREAK_PRESSURE, MAT_UNBREAKABLE_GLASS,
 } from '../shared/breakables.js';
-import { mapEntities, BLAST, SF_EXPLOSION_NODAMAGE, SF_EXPLOSION_NOFIREBALL } from '../shared/doors.js';
+import { mapEntities, BLAST, SF_EXPLOSION_NODAMAGE, SF_EXPLOSION_NOFIREBALL, PUSH_TRACES } from '../shared/doors.js';
 import { touched, touchedCount } from '../shared/pmove.js';
 import {
   PS_ORIGIN, PS_VEL, PS_FLAGS, PS_DUCK_AMOUNT, PS_GROUNDENT, PS_WATERLEVEL, FL_ONGROUND, FL_DUCKING, FL_NOCLIP, AIR_TICKS,
@@ -550,7 +550,15 @@ export class Game {
     return this.round.phase;
   }
 
-  // A new transport session. Returns its Client, or null if the server is full.
+  // Why HELLO `h` may not join (its version, sv_password, a ban: server/host.js), '' when it
+  // may. `c`: the client, or { session } before it has one.
+  refusal(c, h) {
+    if (h.version !== PROTOCOL_VERSION) return `protocol ${h.version}, server speaks ${PROTOCOL_VERSION}`;
+    return this.admit ? this.admit(c, h.password) : '';
+  }
+
+  // A new transport session. Returns its Client, or null if the server is full. Ask `refusal`
+  // first: a full server gives a bot's slot away here.
   connect(session) {
     // A human finding every slot taken takes a bot's (the larger team's), as CS:GO's does.
     if (!session.bot && this.bots.list.length && !this.clients.includes(null)) {
@@ -595,13 +603,8 @@ export class Game {
     const type = r.u8v();
     if (type === C2S_HELLO) {
       const h = readHello(r);
-      if (h.version !== PROTOCOL_VERSION) {
-        c.session.send(writeReject(c.writer(), `protocol ${h.version}, server speaks ${PROTOCOL_VERSION}`));
-        c.session.close('version');
-        return;
-      }
       if (!c.joined) {
-        const why = this.admit ? this.admit(c, h.password) : ''; // sv_password (server/host.js)
+        const why = this.refusal(c, h);
         if (why) {
           c.session.send(writeReject(c.writer(), why));
           c.session.close('refused');
@@ -1711,6 +1714,9 @@ export class Game {
     c.player.team = team;
     c.player.health = 0;
     c.life++;
+    // (a death in warmup had set a time to come back at: a spectator joining a team mid-round
+    // after it spawned at once)
+    c.respawnTick = Infinity;
     this.rosterDirty = true;
     if (this.phase === PHASE_WARMUP || this.phase === PHASE_FREEZE) this.respawn(c, false, this.phase === PHASE_WARMUP);
     else if (this.phase === PHASE_LIVE && this.respawns(c)) c.respawnTick = this.tick + DM_RESPAWN * TICK_RATE;
@@ -1934,6 +1940,7 @@ export class Game {
     wy /= len;
     const hull = ps.i[PS_FLAGS] & FL_DUCKING ? HULL_DUCK : HULL_STAND, d = this.doors;
     for (const k of d.pushables) {
+      if (d.pushTraces > PUSH_TRACES) return; // (crates stacked on one spot, 16 players: 190 ms a tick)
       if (d.dead[k] || ps.i[PS_GROUNDENT] === d.ent[k]) continue;
       if (entityContents(this.world, d.ent[k], hull, f[PS_ORIGIN] + wx * 2, f[PS_ORIGIN + 1] + wy * 2, f[PS_ORIGIN + 2]) ===
         CONTENTS_EMPTY) continue;
@@ -2026,19 +2033,23 @@ export class Game {
   }
 
   // An explosion of the map's (RadiusDamage): `damage` at (x, y, z) falling off to
-  // nothing at `radius`, blocked by walls, on every living player and breakable. Returns
-  // the breakables it traced to.
+  // nothing at `radius`, blocked by walls, on every living player and breakable. Returns what
+  // the map logic's fire budget pays for it: its traces, each dearer with the brush entities in
+  // the way (250 explosions looping over 16 players behind 450 func_walls were 420 ms a tick).
   blast(x, y, z, damage, radius, by) {
+    let traces = 0;
     for (const c of this.clients) {
       if (!c || !c.joined || !c.alive) continue;
       const f = c.player.ps.f, px = f[PS_ORIGIN], py = f[PS_ORIGIN + 1], pz = f[PS_ORIGIN + 2];
       const d = blastDamage(damage, radius, Math.hypot(px - x, py - y, pz - z));
       if (d <= 0) continue;
+      traces++;
       traceHull(this.world, HULL_POINT, x, y, z, px, py, pz, this.bombTrace);
       if (this.bombTrace.fraction < 1) continue;
       this.hurtBy(c, d, by, 0, x, y, z);
     }
-    return this.blastBreakables(x, y, z, damage, radius, by);
+    traces += this.blastBreakables(x, y, z, damage, radius, by);
+    return traces * traceCost(this.world);
   }
 
   blastBreakables(x, y, z, damage, radius, by) {
@@ -2059,7 +2070,7 @@ export class Game {
 
   // An env_explosion fired (CEnvExplosion::Use): a fireball sized by its magnitude and
   // RadiusDamage of it to 2.5 times it, by its flags (no damage 1, no fireball 4). Returns
-  // the breakables it traced to, which the map logic counts against its fire budget.
+  // what the map logic counts against its fire budget (blast).
   mapExplosion(x, y, z, magnitude, flags) {
     if (!(flags & SF_EXPLOSION_NOFIREBALL) && magnitude > 0) {
       this.grenades.addEffect(FX_BLAST, Math.min(255, Math.round(magnitude)), -1, 0, x, y, z);
