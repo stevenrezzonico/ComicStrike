@@ -12,6 +12,7 @@
 // else the sky fill at the far plane), and clearing them cost a fifth of the GPU frame.
 
 import { shaderDefines } from './program.js';
+import { INK_TILE } from './shaders.js';
 
 const CLEAR_Z = new Float32Array([1]);
 
@@ -21,6 +22,8 @@ export class GBuffer {
     this.fb = gl.createFramebuffer();
     this.inkFb = gl.createFramebuffer();
     this.ink = null;
+    this.maskFb = gl.createFramebuffer();
+    this.mask = null;
     this.tex = [null, null, null];
     this.z = null;
     this.width = 0;
@@ -30,6 +33,11 @@ export class GBuffer {
     // Either extension makes RG16F renderable (Safari exposes only the float one).
     this.packed = !(gl.getExtension('EXT_color_buffer_half_float') || gl.getExtension('EXT_color_buffer_float'));
     if (this.packed) shaderDefines.prefix += '#define DEPTH_PACKED\n';
+    this.linear = gl.createSampler(); // INK_MASK_FS reads four texels a fetch
+    gl.samplerParameteri(this.linear, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.samplerParameteri(this.linear, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.samplerParameteri(this.linear, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.samplerParameteri(this.linear, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   }
 
   // mips: the color plate and the ink get full mip chains (supersampling over 2x: the
@@ -84,6 +92,17 @@ export class GBuffer {
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, ink, 0);
     const inkStatus = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
     if (inkStatus !== gl.FRAMEBUFFER_COMPLETE) throw new Error(`ink target incomplete (0x${inkStatus.toString(16)})`);
+    // The ink pass's tiles that can hold a line (INK_MASK_FS).
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.maskFb);
+    if (this.mask) gl.deleteTexture(this.mask);
+    this.mask = gl.createTexture();
+    this.maskW = Math.ceil(w / INK_TILE);
+    this.maskH = Math.ceil(h / INK_TILE);
+    gl.bindTexture(gl.TEXTURE_2D, this.mask);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, this.maskW, this.maskH);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.mask, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
@@ -101,7 +120,7 @@ export class GBuffer {
     }
   }
 
-  // Binds the ink target for the ink pass (no depth test: a fullscreen triangle).
+  // Binds the ink target for the ink pass (no depth test).
   beginInk() {
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.inkFb);

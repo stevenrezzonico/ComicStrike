@@ -4,7 +4,7 @@
 // bulk of the world draws with a shader that never discards.
 import assert from 'node:assert/strict';
 import {
-  GBUFFER_SHADERS, WORLD_VS, WORLD_FS, WORLD_SOLID_FS, DECAL_FS, SHADOW_FS, COMPOSITE_FS, INK_FS, G_FLAGS,
+  GBUFFER_SHADERS, WORLD_VS, WORLD_FS, WORLD_SOLID_FS, DECAL_FS, SHADOW_FS, COMPOSITE_FS, INK_FS, INK_MASK_FS, G_FLAGS,
   CLOUD_PERIOD,
 } from '../client/gl/shaders.js';
 import { FlashLights, MAX_FLASHES } from '../client/gl/flashes.js';
@@ -67,6 +67,24 @@ Deno.test('comic: every G-buffer shader writes all three targets through gbuffer
   const smooth = COMPOSITE_FS.slice(COMPOSITE_FS.indexOf('float smoothInk('), COMPOSITE_FS.indexOf('void main()'));
   assert.match(smooth, /if \(m >= 1\.0\) return m;/, 'a pixel on a line keeps its ink, with no fetches');
   assert.equal((smooth.match(/inkOf\(/g) || []).length, 4, 'the four direct neighbors');
+});
+
+Deno.test('comic: a tile the ink skips cannot hold a line', () => {
+  // The mask reaches as far round a tile as the ink reads, by the same function.
+  const spacing = /int spacing\(uint flags\) \{[^}]*\}/;
+  assert.equal(INK_MASK_FS.match(spacing)[0], INK_FS.match(spacing)[0]);
+  assert.match(INK_FS, /int s = spacing\(fc\);/);
+  assert.match(INK_MASK_FS, /int m = \(spacing\(uint\(f\)\) \+ 1\) \/ 2;/);
+  // One odd texel in a fetch of four moves it by a quarter: at the largest step the mask lets
+  // through, the silhouette's sum (12 such steps), an id and a crease stay under their starts.
+  const plane = +INK_MASK_FS.match(/PLANE = ([\d.]+)/)[1];
+  assert.ok(plane * 4 * 12 < +INK_FS.match(/eD = smoothstep\(([\d.]+)/)[1]);
+  const [normal, , , id] = INK_MASK_FS.match(/\) - n\), vec4\(([^)]*)\)/)[1].split(',').map(Number);
+  assert.ok(id * 4 < 1 / 255);
+  assert.ok((normal * 4 * 2) ** 2 * 3 < +INK_FS.match(/eN = smoothstep\(([\d.]+)/)[1]);
+  assert.doesNotMatch(INK_MASK_FS, /continue/, 'the corners round the tile hold the diagonals');
+  // What TAA keeps no history of is inked, or its mark would be lost.
+  assert.match(INK_MASK_FS, /\(G_CHAR \| G_MOVING\)\) != 0u\) return;/);
 });
 
 Deno.test("comic: the world shader moves only the movers' slots, without TAA's jitter", () => {
