@@ -14,6 +14,12 @@
 import { shaderDefines } from './program.js';
 import { INK_TILE, INK_CELL } from './shaders.js';
 
+// The share of the depth range, from the near end, the first-person view is drawn into
+// (client/gl/viewmodel.js): it goes first and hides what comes after it, whatever its
+// depth. The world keeps the whole range, so its depths stay as they were: only what lies
+// within 0.07 units past the near plane is nearer than the view.
+export const VIEW_DEPTH = 1 / 64;
+
 const CLEAR_Z = new Float32Array([1]);
 
 export class GBuffer {

@@ -1,13 +1,15 @@
 // First-person view: the team's arms (client/models/arms.js) holding the gun model
 // (client/gl/gunmeshes.js), posed by client/anim/viewanim.js, drawn in eye space with
-// their own projection into the G-buffer after the world (a depth clear first), so they
-// get the same ink and dots, lit by the map like everything else, with a bolder line
-// (G_FLAGS.VIEW). Five or six draws: sleeves, both hands (meshes fitted to what each
-// hand holds, built in client/meshworker.js or on first use), gun (a
-// second pistol for the Dual Berettas), muzzle flash.
+// their own projection into the G-buffer before the world, in the nearest share of the
+// depth range (VIEW_DEPTH: never clipped into walls, and the GPU skips the world behind
+// them before shading it), so they get the same ink and dots, lit by the map like
+// everything else, with a bolder line (G_FLAGS.VIEW). Five or six draws: sleeves, both
+// hands (meshes fitted to what each hand holds, built in client/meshworker.js or on first
+// use), gun (a second pistol for the Dual Berettas), muzzle flash.
 
 import { SkinnedRenderer, SkinnedMesh, IDENTITY_SKIN } from './skinned.js';
 import { G_FLAGS } from './shaders.js';
+import { VIEW_DEPTH } from './gbuffer.js';
 import { perspective, multiply } from './mat4.js';
 import { buildArms, buildHand, handKey, FLAT_CURL } from '../models/arms.js';
 import { TEAM_CT } from '../../shared/player.js';
@@ -80,7 +82,7 @@ export class Viewmodel {
     this.buildModel(anim);
     multiply(this.rig, this.model, RIG_TO_EYE);
 
-    gl.clear(gl.DEPTH_BUFFER_BIT); // never clip into walls
+    gl.depthRange(0, VIEW_DEPTH);
     r.begin(this.proj);
     if (anim.mirror) gl.frontFace(gl.CW); // a mirror turns the winding over (end() restores it)
     const base = team === TEAM_CT ? 'CT' : 'T', look = LOOK_KEYS[base][variant], hands = this.hands(base, variant, weaponId);
@@ -100,6 +102,7 @@ export class Viewmodel {
     const flash = this.guns.flashOf(weaponId, silencerOn);
     if (anim.flash && flash) r.draw(flash, this.tmp, IDENTITY_SKIN, light, 1); // a flat comic burst
     r.end();
+    gl.depthRange(0, 1);
   }
 
   // Model matrix: rotate about a pivot near the hands, then translate.

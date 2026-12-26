@@ -8,6 +8,7 @@
 // the debris cube shader.
 
 import { program } from './program.js';
+import { VIEW_DEPTH } from './gbuffer.js';
 import { TRAIL_VS, TRAIL_FS, DEBRIS_VS, DEBRIS_FS } from './shaders.js';
 import { cubeInstances, drawCubes } from './debris.js';
 import { WEAPON_ID } from '../../shared/weapons.js';
@@ -212,11 +213,13 @@ export class PracticeMarks {
         gl.bindBuffer(gl.ARRAY_BUFFER, this.lineVbo);
         gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.seg, 0, n * 9);
         gl.bindVertexArray(this.lineVao);
-        gl.disable(gl.DEPTH_TEST); // on top of everything, through walls
+        gl.depthRange(VIEW_DEPTH, VIEW_DEPTH); // through walls, but behind the first-person view
+        gl.depthMask(false);
         gl.disable(gl.CULL_FACE);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
         gl.enable(gl.CULL_FACE);
-        gl.enable(gl.DEPTH_TEST);
+        gl.depthMask(true);
+        gl.depthRange(0, 1);
       }
     }
     gl.bindVertexArray(null);

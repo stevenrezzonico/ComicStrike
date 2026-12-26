@@ -126,6 +126,15 @@ void main() {
   v_w = gl_Position.w;
 }`;
 
+const SCREEN_AT = `
+#define SCREEN_CELL max(u_dot * 0.6, 2.0) // its cell, in texels
+// A see-through surface as a 15 degree dot screen covering 'cover' of the area.
+float screenAt(vec2 frag, float cover, float size) {
+  vec2 q = mat2(0.966, -0.259, 0.259, 0.966) * frag / size;
+  if (cover > 0.5) return step(sqrt((1.0 - cover) / 3.14159), length(fract(q + 0.5) - 0.5));
+  return step(length(fract(q) - 0.5), sqrt(cover / 3.14159));
+}`;
+
 export const WORLD_FS = `#version 300 es
 precision highp float;
 precision highp int;
@@ -244,13 +253,7 @@ vec3 crispLight(vec2 uv) {
   return mix(lin, mix(dim, lit, smoothstep(0.5 - w, 0.5 + w, x)), k);
 }
 
-// A see-through surface as a 15 degree dot screen covering 'cover' of the area.
-float screenAt(vec2 frag, float cover, float size) {
-  vec2 q = mat2(0.966, -0.259, 0.259, 0.966) * frag / size;
-  if (cover > 0.5) return step(sqrt((1.0 - cover) / 3.14159), length(fract(q + 0.5) - 0.5));
-  return step(length(fract(q) - 0.5), sqrt(cover / 3.14159));
-}
-
+${SCREEN_AT}
 // A ladder: GoldSrc ladder textures put a rail at each side of the tile (our compiler fits
 // one tile to a ladder's width), rungs every 16 units up the wall (world z, so every ladder
 // texture climbs alike), holes between; the board's top and bottom are solid. Without
@@ -446,7 +449,7 @@ void main() {
   light = mix(light, 1.0, ink);
 
   if (v_col.a < 0.999) { // glass, water: a dot screen over what lies behind
-    if (screenAt(gl_FragCoord.xy, v_col.a, max(u_dot * 0.6, 2.0)) < 0.5) CUT;
+    if (screenAt(gl_FragCoord.xy, v_col.a, SCREEN_CELL) < 0.5) CUT;
     g |= G_SCREEN;
   }
   if ((flags & 256u) != 0u) g |= G_MOVING;
@@ -455,6 +458,22 @@ void main() {
 
 // The opaque bulk of the world: WORLD_FS without a discard (see CUT).
 export const WORLD_SOLID_FS = WORLD_FS.replace('#version 300 es\n', '#version 300 es\n#define SOLID\n');
+
+// See-through faces in two passes (Renderer.render): the depth, of the whole faces or of the
+// dots they print, then WORLD_FS on the nearest one. All with GLASS_VS: the same depths to
+// the bit.
+export const GLASS_VS = WORLD_VS.replace('#version 300 es\n', '#version 300 es\ninvariant gl_Position;\n');
+export const GLASS_DEPTH_FS = `#version 300 es
+precision mediump float;
+void main() {}`;
+export const GLASS_DOTS_FS = `#version 300 es
+precision highp float;
+in vec4 v_col;
+uniform float u_dot;
+${SCREEN_AT}
+void main() {
+  if (screenAt(gl_FragCoord.xy, v_col.a, SCREEN_CELL) < 0.5) discard;
+}`;
 
 // Sky. Two vertex shaders feed one fragment shader with a world-space view ray:
 // SKY_MESH_VS draws the map's sky brushes (writing depth, so they hide what lies

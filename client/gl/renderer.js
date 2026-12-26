@@ -5,7 +5,7 @@
 // composite() prints the whole frame to the canvas in one pass (ink lines, halftone).
 
 import {
-  WORLD_VS, WORLD_FS, WORLD_SOLID_FS, SKY_MESH_VS, SKY_FILL_VS, SKY_FS, COMPOSITE_VS, COMPOSITE_FS, INK_FS, INK_VS, INK_CELL_FS, INK_MASK_FS, INK_REACH,
+  WORLD_VS, WORLD_FS, WORLD_SOLID_FS, GLASS_VS, GLASS_DEPTH_FS, GLASS_DOTS_FS, SKY_MESH_VS, SKY_FILL_VS, SKY_FS, COMPOSITE_VS, COMPOSITE_FS, INK_FS, INK_VS, INK_CELL_FS, INK_MASK_FS, INK_REACH,
   CLOUD_PERIOD,
 } from './shaders.js';
 import { VERTEX_STRIDE } from '../mapmesh.js';
@@ -106,6 +106,10 @@ export class Renderer {
     // with the one that does.
     this.solid = program(gl, WORLD_VS, WORLD_SOLID_FS, worldUniforms);
     this.world = program(gl, WORLD_VS, WORLD_FS, worldUniforms);
+    // Glass and water: their depth alone, then the nearest layer's color (see render()).
+    this.glassDepth = program(gl, GLASS_VS, GLASS_DEPTH_FS, worldUniforms);
+    this.glassDots = program(gl, GLASS_VS, GLASS_DOTS_FS, worldUniforms);
+    this.glass = program(gl, GLASS_VS, WORLD_FS, worldUniforms);
     this.broken = new Uint32Array(8); // bit per breakable slot
     this.movers = null; // shared/doors.js Doors: slots above slotBase are drawn moved
     const skyUniforms = ['u_eye', 'u_horizon', 'u_time', 'u_clouds', 'u_sun', 'u_backdrop'];
@@ -126,8 +130,6 @@ export class Renderer {
     // (DEPTH_PACKED cannot be read between texels: there every tile is inked)
     this.inkCells = this.gbuf.packed ? null : program(gl, COMPOSITE_VS, INK_CELL_FS, ['u_normal', 'u_depth']);
     this.inkMask = this.gbuf.packed ? null : program(gl, COMPOSITE_VS, INK_MASK_FS, ['u_cells', 'u_depth', 'u_line', 'u_gscale']);
-    this.perf = this.perf || {};
-    this.perf.inkTiles = true;
     this.afterimage = new Afterimage(gl); // the flashbang's frozen frame
     // Anti-aliasing besides supersampling (style.aa, r_inkaa). With TAA the world (and the
     // decals on it, overlays marked `jittered`) is drawn `jitter` (normalized device
@@ -262,6 +264,7 @@ export class Renderer {
     this.cutoutCount = mesh.cutoutCount;
     this.skyCount = mesh.skyCount;
     this.transCount = mesh.transCount;
+    this.transAlike = mesh.transAlike;
     mapLight.full = fullLight(lm.data);
     this.afterimage.warm(this.canvas.width, this.canvas.height);
     this.aa.reset();
@@ -406,7 +409,7 @@ export class Renderer {
     }
     const w = this.world;
     const t = this.timer;
-    this.flashes.update(time, this.perf.flashCull ? viewProj : null);
+    this.flashes.update(time, viewProj);
     // Smoke, fires and explosions in sight before the world: it is not shaded behind them.
     if (overlays) {
       t.mark(PASS.EFFECTS);
@@ -466,14 +469,26 @@ export class Renderer {
       }
     }
 
-    // Glass and water: opaque dots of a screen (WORLD_FS), so no sorting or blending.
+    // Glass and water: opaque dots of a screen (WORLD_FS), so no sorting or blending. Panes
+    // stand behind panes (cs_polaris, up to a dozen) and only the nearest one's dot stays, so
+    // the depth goes first and one layer is shaded, not all. Dots of one opacity are the same
+    // dots, so where a map's are close the plain depth does (it stays between the dots, where
+    // nothing reads it any more); else the dots' own, or a faint pane would hide the one behind.
     if (this.vao && this.transCount > 0) {
       t.mark(PASS.GLASS);
-      gl.useProgram(w.p);
+      const at = (this.opaqueCount + this.cutoutCount + this.skyCount) * 4;
       gl.bindVertexArray(this.vao);
       gl.disable(gl.CULL_FACE);
-      gl.drawElements(gl.TRIANGLES, this.transCount, gl.UNSIGNED_INT,
-        (this.opaqueCount + this.cutoutCount + this.skyCount) * 4);
+      gl.colorMask(false, false, false, false);
+      this.setWorldUniforms(this.transAlike ? this.glassDepth : this.glassDots, viewProj, time);
+      gl.drawElements(gl.TRIANGLES, this.transCount, gl.UNSIGNED_INT, at);
+      gl.colorMask(true, true, true, true);
+      gl.depthFunc(gl.EQUAL);
+      gl.depthMask(false);
+      this.setWorldUniforms(this.glass, viewProj, time);
+      gl.drawElements(gl.TRIANGLES, this.transCount, gl.UNSIGNED_INT, at);
+      gl.depthMask(true);
+      gl.depthFunc(gl.LESS);
       gl.enable(gl.CULL_FACE);
     }
     gl.bindVertexArray(null);
@@ -525,7 +540,7 @@ export class Renderer {
       // Tiles only at the G-buffer's resolution: for r_ink_lowres's quarter of the texels the
       // mask would cost about what it saves. Nor past the line spacing the mask is good for.
       const ink = this.ink, k = ink.loc, g = this.gbuf;
-      const tiled = this.perf.inkTiles && this.inkMask !== null && !this.lowInk && line * gscale < INK_REACH + 0.5;
+      const tiled = this.inkMask !== null && !this.lowInk && line * gscale < INK_REACH + 0.5;
       if (tiled) this.markInkTiles(line, gscale);
       g.beginInk();
       gl.useProgram(ink.p);

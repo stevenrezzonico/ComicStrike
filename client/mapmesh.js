@@ -154,7 +154,7 @@ export function buildMapMesh(bsp) {
   // many indices they take: the visible world is drawn from these (client/gl/worldvis.js).
   const faceFirst = new Int32Array(bsp.numFaces).fill(-1);
   const faceCount = new Uint16Array(bsp.numFaces);
-  let worldOpaque = 0;
+  let worldOpaque = 0, faint = 255, dense = 0; // (the see-through faces' least and most opacity)
 
   for (const m of models) {
     const first = modelFirstFace(bsp, m.model);
@@ -286,7 +286,11 @@ export function buildMapMesh(bsp) {
         dst[n++] = base + i;
         dst[n++] = base + i + 1;
       }
-      if (translucent) nTrans = n;
+      if (translucent) {
+        nTrans = n;
+        faint = Math.min(faint, alpha);
+        dense = Math.max(dense, alpha);
+      }
       else if (cut) nCutout = n;
       else {
         if (m.model === 0) {
@@ -311,7 +315,8 @@ export function buildMapMesh(bsp) {
   indices.set(opaque.subarray(0, nOpaque), 0);
   indices.set(cutout.subarray(0, nCutout), nOpaque);
   indices.set(sky.subarray(0, nSky), nOpaque + nCutout);
-  indices.set(trans.subarray(0, nTrans), nOpaque + nCutout + nSky);
+  // (last first: the color pass keeps the last of faces at the same depth, and the first is meant)
+  for (let i = 0; i < nTrans; i += 3) indices.set(trans.subarray(i, i + 3), indices.length - i - 3);
 
   const breakableColors = new Uint8Array((MAX_BREAKABLES + 1) * 3);
   for (let k = 0; k <= MAX_BREAKABLES; k++) {
@@ -330,6 +335,7 @@ export function buildMapMesh(bsp) {
     cutoutCount: nCutout, // alpha-tested ('{' textures: holes)
     skyCount: nSky,
     transCount: nTrans,
+    transAlike: faint >= 0.75 * dense, // their dots are nearly the same dots (Renderer.render)
     lightmap: { width: atlas.width, height: atlas.height, data: atlas.data },
     breakableColors, // rgb per breakable slot
   };

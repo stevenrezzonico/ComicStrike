@@ -2204,6 +2204,9 @@ function draw(now, dt) {
   tracers.screen[1] = canvas.height;
   practice.screen[0] = canvas.width;
   practice.screen[1] = canvas.height;
+  lap(2);
+  drawFirstPerson(now, dt, aspect, dead, inEyes); // before the world, which it hides
+  lap(5);
   renderer.render(viewProj, invViewProj, eye, overlays);
   lap(2);
 
@@ -2240,25 +2243,7 @@ function draw(now, dt) {
   hud.refreshMenu(player, net ? (net.own.flags & OWN_CAN_BUY) !== 0 : true, freeBuys(), buysGrenades());
   hud.scoreboard((input.buttons & IN_SCORE) !== 0 && input.locked, net, selfId, rowAlive);
 
-  weaponView.hidden = dead && !inEyes;
   const target = spectator.target * E_FIELDS;
-  weaponView.team = inEyes ? interp[target + E_TEAM] : player.team;
-  weaponView.variant = variantOf(inEyes ? spectator.target : Math.max(0, selfId)); // (the sleeves of the body the others see)
-  // The held weapon is lit by the map under the player, eased like other models.
-  if (inEyes) {
-    lightAt[0] = interp[target + E_X];
-    lightAt[1] = interp[target + E_Y];
-    lightAt[2] = interp[target + E_Z];
-  } else {
-    lightAt[0] = f[PS_ORIGIN];
-    lightAt[1] = f[PS_ORIGIN + 1];
-    lightAt[2] = f[PS_ORIGIN + 2];
-  }
-  if (world && world.surfaces.lightAtP(lightSample, lightAt)) {
-    modelLight(lightTarget, lightSample);
-    const k = 1 - Math.exp(-dt * 8);
-    for (let c = 0; c < 3; c++) weaponView.light[c] += (lightTarget[c] - weaponView.light[c]) * k;
-  }
   // Our death as a comic panel until the camera goes to someone (at most a second past
   // the spectating delay: with nobody to watch it would stay), the print easing to red.
   const dying = dead && !!net && !spectating && !specTeam && !preview && now - deadAt < (SPEC_DELAY + 1) * 1000 &&
@@ -2289,19 +2274,6 @@ function draw(now, dt) {
     if (spec) deathNotice.textContent = spec;
   }
   lap(4);
-  renderer.timer.mark(PASS.VIEW);
-  weaponView.viewmodel.own = !inEyes;
-  if (inEyes) {
-    spectator.syncWeapon(interp, now / 1000, dt, weaponView);
-    weaponView.draw(canvas.height, aspect, spectator.ws, spectator.ps, 0, now / 1000, dt,
-      interp[target + E_HEALTH], player.armor);
-    loadout.update(spectator.ws, now, cv.cl_showloadout.bool);
-  } else if (!preview) { // the editor's 3D view shows the map alone
-    weaponView.draw(canvas.height, aspect, ws, ps, lastButtons, simTime, dt, Math.max(player.health, 0),
-      player.armor);
-    loadout.update(ws, now, cv.cl_showloadout.bool);
-  }
-  lap(5);
   // Print the frame, then what goes over it; the flashbang's afterimage is taken from it.
   renderer.composite();
   words.enabled = cv.cl_comicwords.bool && cv.cl_drawhud.bool;
@@ -2317,6 +2289,41 @@ function draw(now, dt) {
   updateTargetId(now, hudOn && cv.hud_showtargetid.bool && (player.health > 0 || inEyes), inEyes ? spectator.target : selfId);
   if (!preview) weaponView.drawCrosshair(canvas.width, canvas.height);
   lap(6);
+}
+
+// The arms and gun of whoever we see through, into the G-buffer, and the HUD's weapon numbers.
+function drawFirstPerson(now, dt, aspect, dead, inEyes) {
+  weaponView.hidden = dead && !inEyes;
+  const target = spectator.target * E_FIELDS;
+  weaponView.team = inEyes ? interp[target + E_TEAM] : player.team;
+  weaponView.variant = variantOf(inEyes ? spectator.target : Math.max(0, selfId)); // (the sleeves of the body the others see)
+  // The held weapon is lit by the map under the player, eased like other models.
+  if (inEyes) {
+    lightAt[0] = interp[target + E_X];
+    lightAt[1] = interp[target + E_Y];
+    lightAt[2] = interp[target + E_Z];
+  } else {
+    lightAt[0] = ps.f[PS_ORIGIN];
+    lightAt[1] = ps.f[PS_ORIGIN + 1];
+    lightAt[2] = ps.f[PS_ORIGIN + 2];
+  }
+  if (world && world.surfaces.lightAtP(lightSample, lightAt)) {
+    modelLight(lightTarget, lightSample);
+    const k = 1 - Math.exp(-dt * 8);
+    for (let c = 0; c < 3; c++) weaponView.light[c] += (lightTarget[c] - weaponView.light[c]) * k;
+  }
+  renderer.timer.mark(PASS.VIEW);
+  weaponView.viewmodel.own = !inEyes;
+  if (inEyes) {
+    spectator.syncWeapon(interp, now / 1000, dt, weaponView);
+    weaponView.draw(canvas.height, aspect, spectator.ws, spectator.ps, 0, now / 1000, dt,
+      interp[target + E_HEALTH], player.armor);
+    loadout.update(spectator.ws, now, cv.cl_showloadout.bool);
+  } else if (!preview) { // the editor's 3D view shows the map alone
+    weaponView.draw(canvas.height, aspect, ws, ps, lastButtons, (tickCount - 1 + clk.alpha) * TICK_DT, dt,
+      Math.max(player.health, 0), player.armor);
+    loadout.update(ws, now, cv.cl_showloadout.bool);
+  }
 }
 
 // The video cvars into the renderer, sizing the canvas and the G-buffer; returns the aspect.
