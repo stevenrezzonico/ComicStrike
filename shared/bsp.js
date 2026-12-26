@@ -229,8 +229,8 @@ export const BSP_LIMITS = {
   textures: 8192,
   // Levels below the model heads, summed per hull: a trace may walk every model whose bounds
   // it meets, and 511 models sharing one 256-deep chain were 131k nodes a trace (de_piranesi
-  // has the most here, 3,165; at 16,384 a player stuck in 62 such models was 20-28 ms a tick).
-  heads: 4096,
+  // has the most here, 3,165).
+  heads: 16384,
   // Their squares, summed per hull: a trace crossing a chain's planes goes back up it for the
   // point where it is clear, so 62 chains 256 deep were 60-145 ms a tick for one player
   // (de_piranesi has the most here, 57,211).

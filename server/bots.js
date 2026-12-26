@@ -587,6 +587,10 @@ class Bot {
     // Where to go (bots told not to shoot keep to it, watching the enemy).
     if (!this.nade && (!fighting || g.rules.botDontShoot)) {
       const goal = this.pressButton >= 0 ? this.buttonGoal(x, y, feet) : this.objective(x, y, feet);
+      if (this.pathFails > 1 && goal.why !== this.goalWhy) { // another kind of goal (a planted bomb): not the long wait
+        this.pathFails = 1;
+        this.repathAt = Math.min(this.repathAt, g.tick + REPATH_FAIL * TICK_RATE);
+      }
       let repath = goal.node !== this.goal || goal.why !== this.goalWhy || this.fireMatters();
       if (this.pathFailed && g.tick < this.repathAt) repath = false; // no way found: not searched again for a while
       else if (!repath && goal.moving && g.tick >= this.repathAt) repath = true;
