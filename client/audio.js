@@ -1,6 +1,6 @@
 // Procedural sound (zero assets): every sound is synthesized with WebAudio nodes, a
 // handful per sound. Positional sounds go through a stereo pan and a distance gain
-// from the listener (the eye), muffled by a low-pass behind walls or far away; a bus
+// from the listener (the eye), dulled by a treble shelf behind walls, behind us or far away; a bus
 // filter muffles everything while flashed. Browsers start an AudioContext suspended
 // until a user gesture; resume() is called on the first click.
 //
@@ -40,6 +40,9 @@ const CLICKS = {
 const ATTACK = 0.008; // s a noise burst takes to swell to its level (tones: 3/4 of it)
 const ROOM = 0.18; // room echo send near the listener
 const ROOM_FAR = 0.35; // more of it far away
+// How a place dulls a voice: dB off everything over DULL_HZ. Our sounds live under 1 kHz, so
+// a low-pass at the 900 Hz it was behind a wall changed nothing to be heard.
+const DULL_HZ = 350, DULL_WALL = 12, DULL_BEHIND = 6, DULL_FAR = 12; // (the far share: at 2000 units half of it)
 const UNDER_CUTOFF = 600; // Hz: the bus's low-pass with the head under water (HL's waterroom_type)
 const MUSIC_LEVEL = 0.6; // the jingles at snd_musicvolume 1: their chords stay under the compressor's knee
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
@@ -212,11 +215,11 @@ export class Sounds {
   // A voice at (x, y, z) (null: at the listener) with `volume` and distance reference
   // `ref`: returns the node to connect sources to and the start time, or null when it
   // would be inaudible. Behind walls and far away it is muffled (`through`: walls ignored,
-  // for what must be heard anywhere: the bomb).
+  // the rest halved, for what must be heard anywhere: the bomb).
   voice(x, y, z, volume, ref = 600, maxDist = 6000, through = false) {
     if (!this.ready) return null;
     const ctx = this.ctx;
-    let gain = volume, pan = 0, cutoff = 20000, wet = ROOM;
+    let gain = volume, pan = 0, dull = 0, wet = ROOM;
     if (x !== null) {
       const dx = x - this.lx, dy = y - this.ly, dz = z - this.lz, dist = Math.hypot(dx, dy, dz);
       if (dist > maxDist) return null;
@@ -224,23 +227,25 @@ export class Sounds {
       wet += ROOM_FAR * dist / (dist + 1500);
       const flat = Math.hypot(dx, dy) || 1;
       pan = Math.max(-1, Math.min(1, (dx * this.rightX + dy * this.rightY) / flat)) * Math.min(1, dist / 60) * 0.8;
-      if ((dx * this.fwdX + dy * this.fwdY) / flat < -0.3) cutoff = 7000; // behind: a little duller
-      cutoff = Math.min(cutoff, 20000 / (1 + dist / 1500));
+      dull = DULL_BEHIND * Math.max(0, -(dx * this.fwdX + dy * this.fwdY) / flat) + DULL_FAR * dist / (dist + 2000);
+      if (through) dull *= 0.5;
+      gain *= 1 + 0.03 * dull; // part of the loudness back: what the shelf takes is most of a voice
       if (!through && dist > 40 && this.occluded && this.occluded(x, y, z)) {
-        cutoff = Math.min(cutoff, 900);
-        gain *= 0.55;
+        dull += DULL_WALL;
+        gain *= 0.8;
       }
     }
     if (gain < 0.004) return null;
     const g = ctx.createGain();
     g.gain.value = gain;
     let head = g;
-    if (cutoff < 19000) {
-      const lp = ctx.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.value = cutoff;
-      g.connect(lp);
-      head = lp;
+    if (dull > 0.5) {
+      const shelf = ctx.createBiquadFilter();
+      shelf.type = 'highshelf';
+      shelf.frequency.value = DULL_HZ;
+      shelf.gain.value = -dull;
+      g.connect(shelf);
+      head = shelf;
     }
     if (pan !== 0 && ctx.createStereoPanner) {
       const p = ctx.createStereoPanner();
@@ -697,7 +702,7 @@ export class Sounds {
 
   // The C4's beep at (x, y, z): a short triangle-wave chirp, from its side, through walls.
   beep(x = null, y = 0, z = 0) {
-    const v = this.voice(x, y, z, 1.4, 400, 20000, true); // (a panned voice is 3 dB quieter)
+    const v = this.voice(x, y, z, 1.3, 600, 20000, true); // (a panned voice is 3 dB quieter)
     if (v) this.tone(v.out, v.t, 1700, 1700, 0.16, 0.112, 0, 'triangle', 0.008);
   }
 
