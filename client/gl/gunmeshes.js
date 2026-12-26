@@ -43,7 +43,7 @@ export class GunMeshes {
     this.muzzle = [];
     this.support = []; // off-hand point in the gun frame, or null
     this.points = []; // buildGun's points (muzzle, support, mag, bolt, ...) for the hands
-    this.shapes = []; // positions kept until the first-person hands are fitted to the gun
+    this.shapes = []; // positions, for the hands fitted to the gun and the kill feed's icon
     this.curls = []; // fitted finger curls [left, right] (handsOf)
     this.bare = []; // the M4A1-S and USP-S with their silencer off
     this.bareFlash = [];
@@ -77,7 +77,6 @@ export class GunMeshes {
   curlsOf(id) {
     if (!this.curls[id]) {
       this.curls[id] = fitHands(id, { ...this.points[id], mesh: this.shapes[id] });
-      this.shapes[id] = null;
     }
     return this.curls[id];
   }

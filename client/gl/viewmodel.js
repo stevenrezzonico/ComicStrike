@@ -3,13 +3,13 @@
 // their own projection into the G-buffer after the world (a depth clear first), so they
 // get the same ink and dots, lit by the map like everything else, with a bolder line
 // (G_FLAGS.VIEW). Five or six draws: sleeves, both hands (meshes fitted to what each
-// hand holds, built on first use), gun (a second pistol for the Dual Berettas), muzzle
-// flash.
+// hand holds, built in client/meshworker.js or on first use), gun (a
+// second pistol for the Dual Berettas), muzzle flash.
 
 import { SkinnedRenderer, SkinnedMesh, IDENTITY_SKIN } from './skinned.js';
 import { G_FLAGS } from './shaders.js';
 import { perspective, multiply } from './mat4.js';
-import { buildArms, buildHand, FLAT_CURL } from '../models/arms.js';
+import { buildArms, buildHand, handKey, FLAT_CURL } from '../models/arms.js';
 import { TEAM_CT } from '../../shared/player.js';
 
 // Rig frame (x forward, y left, z up) -> eye space (right, up, back).
@@ -34,7 +34,8 @@ export class Viewmodel {
     this.tmp2 = new Float32Array(16);
     this.tmp3 = new Float32Array(16);
     this.arms = { T: new SkinnedMesh(gl, buildArms('T')), CT: new SkinnedMesh(gl, buildArms('CT')) }; // 'T', 'CT', then 'T1'... (a variant's, at its first use)
-    this.handMeshes = new Map(); // 'T L 1.9 1.5' -> SkinnedMesh
+    this.handMeshes = new Map(); // 'T1 0 1.90 1.50' (a look and handKey) -> SkinnedMesh
+    this.worker = null; // client/meshworker.js, asked for a look's hands as it is first drawn (main sets it)
     this.handsOf = {}; // look ('T', 'CT1') -> per weapon id: [left, right] SkinnedMesh
     // team -> the open left hand (shielding the eyes from a flashbang), built now: building it
     // on the first flashbang added to that frame's hitch.
@@ -43,17 +44,28 @@ export class Viewmodel {
 
   // The two hand meshes for weapon `id` in a team's look, fitted to what they hold (built once).
   hands(team, variant, id) {
-    const look = LOOK_KEYS[team][variant], of = this.handsOf[look] || (this.handsOf[look] = []);
-    let h = of[id];
-    if (h) return h;
-    const curls = this.guns.curlsOf(id);
-    h = curls.map((c, s) => {
-      const key = `${look} ${s} ${c.cy.toFixed(2)} ${c.r.toFixed(2)}`;
-      if (!this.handMeshes.has(key)) this.handMeshes.set(key, new SkinnedMesh(this.gl, buildHand(team, c, s === 0, variant)));
-      return this.handMeshes.get(key);
+    const look = LOOK_KEYS[team][variant];
+    let of = this.handsOf[look];
+    if (!of) {
+      of = this.handsOf[look] = [];
+      if (this.worker) this.worker.postMessage({ team, variant }); // the other weapons' (addHands)
+    }
+    return of[id] || (of[id] = this.handsFor(team, variant, this.guns.curlsOf(id), null));
+  }
+
+  handsFor(team, variant, curls, meshes) {
+    return curls.map((c, s) => {
+      const key = `${LOOK_KEYS[team][variant]} ${handKey(s, c)}`;
+      let m = this.handMeshes.get(key);
+      if (!m) this.handMeshes.set(key, (m = new SkinnedMesh(this.gl, (meshes && meshes[s]) || buildHand(team, c, s === 0, variant))));
+      return m;
     });
-    of[id] = h;
-    return h;
+  }
+
+  // A weapon's hands from the worker, built before it is first drawn.
+  addHands({ hands: id, team, variant, curls, meshes }) {
+    this.guns.curls[id] ||= curls;
+    this.handsOf[LOOK_KEYS[team][variant]][id] ||= this.handsFor(team, variant, curls, meshes);
   }
 
   // va: the ViewAnimator, updated for this frame; anim: { x, y, z (eye-space offset),

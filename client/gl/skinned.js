@@ -40,9 +40,10 @@ export const IDENTITY_SKIN = new Float32Array(MAX_BONES * 16);
 for (let i = 0; i < MAX_BONES; i++) for (let k = 0; k < 4; k++) IDENTITY_SKIN[i * 16 + k * 5] = 1;
 
 export class SkinnedMesh {
+  // built: a MeshBuilder's mesh, or one indexed already (indexMesh; client/meshworker.js).
   constructor(gl, built) {
-    const ix = indexMesh(built.data, built.count);
-    this.count = built.count; // indices
+    const ix = built.indices ? built : indexMesh(built.data, built.count);
+    this.count = ix.indices.length;
     this.indexType = ix.indices.BYTES_PER_ELEMENT === 2 ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT;
     this.bones = ix.bones; // bone matrices its vertices use
     this.vao = gl.createVertexArray();
