@@ -40,7 +40,7 @@ const SHOTS = new Map([
 const STARS = Array.from({ length: 6 }, () => {
   const n = 11 + ((Math.random() * 5) | 0), pts = [];
   for (let i = 0; i < n * 2; i++) {
-    const a = i / (n * 2) * Math.PI * 2, r = i % 2 ? rnd(28, 36) : rnd(46, 50);
+    const a = i / (n * 2) * Math.PI * 2, r = i % 2 ? rnd(33, 39) : rnd(46, 50); // (the hollows clear the word's corners)
     pts.push(`${(50 + Math.cos(a) * r).toFixed(1)}% ${(50 + Math.sin(a) * r).toFixed(1)}%`);
   }
   return `polygon(${pts.join(',')})`;
@@ -155,8 +155,8 @@ export class InkWords {
     const dx = this.sx - cx, dy = this.sy - cy;
     if (dx * dx + dy * dy >= r * r) return true;
     const side = dx > 4 ? 1 : dx < -4 ? -1 : Math.random() < 0.5 ? -1 : 1;
-    const a = rnd(35, 60) * Math.PI / 180; // from straight up
-    this.sx = cx + side * Math.sin(a) * r;
+    const a = rnd(50, 75) * Math.PI / 180; // from straight up (a kill's word is right above)
+    this.sx = cx + side * Math.sin(a) * r * 1.5; // (a word is wide: its near end stays off the aim)
     this.sy = cy - Math.cos(a) * r;
     return false;
   }
