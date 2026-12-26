@@ -227,7 +227,7 @@ export class InkWords {
     if (this.beats >= LINE_BEATS) { // a new line above the others (the oldest reused)
       for (const l of this.lines) {
         if (l.el.hidden) continue;
-        l.y -= size * 0.95;
+        l.y -= size;
         l.el.classList.add('old');
         l.el.style.transform = `translate(${l.x.toFixed(1)}px, ${l.y.toFixed(1)}px)`;
       }
@@ -237,7 +237,7 @@ export class InkWords {
       l.y = page.h * 0.8 + rnd(-6, 6);
       l.el.className = 'pop ticker';
       l.el.style.setProperty('--s', `${size.toFixed(1)}px`);
-      l.el.style.setProperty('--r', `${((this.lineCount % 2 ? -1 : 1) * rnd(3, 8)).toFixed(1)}deg`);
+      l.el.style.setProperty('--r', `${((this.lineCount % 2 ? -1 : 1) * rnd(2, 4)).toFixed(1)}deg`);
       l.el.style.transform = `translate(${l.x.toFixed(1)}px, ${l.y.toFixed(1)}px)`;
       this.beats = 0;
     }

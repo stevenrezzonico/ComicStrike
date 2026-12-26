@@ -423,7 +423,8 @@
   .pop.ticker .bk, .pop.ticker .fg { inset: -38% -9%; }
   .pop.ticker .fg { background: var(--red); }
   .pop.ticker b { transform-origin: 0 50%; }
-  .pop.ticker.old .in { opacity: 0.45; }
+  .pop.ticker.old .in { opacity: 0.55; }
+  .pop.ticker.old i { visibility: hidden; } /* bare letters: the balloons lay over each other as a red smear */
   .pop.ticker.out .in { opacity: 0; transform: translate(0, calc(-50% - 30px)) rotate(var(--r)); }
   /* Start / pause menu (client/menu.js): the title across the top, the actions on the left and
      the open panel beside them (as tall as the window leaves it), over a dot-screened sky (start)
