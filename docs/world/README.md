@@ -139,3 +139,13 @@ took the plain light. Under 0.04 texels a pixel the shader now always works the 
 the four texels, and near the limit it blends into the plain light. The marks no longer run on
 ceilings (their cells are endless lines there) nor on doors and lifts (they slid over them).
 On de_dust2, on / off / on: the world pass 4.50 / 4.10 / 4.54 ms, about 11 % for both.
+
+### The same picture, cheaper (2026-12-26)
+
+A world shader with less to work out (the shadow-edge test only where the lightmap has a step,
+the colors in the vertex shader) left the whole frame where it was, on de_dust2 and cs_italy
+(9.75 against 9.70 ms, 10.49 against 10.64), as did one with no geometry shader on Direct3D 11:
+like the constant outputs above, it says the world pass is held by its texels' writes. What
+made frames cheaper is drawing fewer texels twice and inking fewer: CLAUDE.md, Same picture,
+cheaper. The pass timings mislead for such comparisons; the benchmark's whole-frame `gpu:` line
+at `r_drawrepeat 4` repeats within 0.1 ms.

@@ -335,7 +335,7 @@ export function buildMapMesh(bsp) {
     cutoutCount: nCutout, // alpha-tested ('{' textures: holes)
     skyCount: nSky,
     transCount: nTrans,
-    transAlike: faint >= 0.75 * dense, // their dots are nearly the same dots (Renderer.render)
+    transAlike: faint === dense, // one opacity: they all print the same dots (Renderer.render)
     lightmap: { width: atlas.width, height: atlas.height, data: atlas.data },
     breakableColors, // rgb per breakable slot
   };

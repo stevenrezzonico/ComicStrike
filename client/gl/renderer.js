@@ -471,9 +471,10 @@ export class Renderer {
 
     // Glass and water: opaque dots of a screen (WORLD_FS), so no sorting or blending. Panes
     // stand behind panes (cs_polaris, up to a dozen) and only the nearest one's dot stays, so
-    // the depth goes first and one layer is shaded, not all. Dots of one opacity are the same
-    // dots, so where a map's are close the plain depth does (it stays between the dots, where
-    // nothing reads it any more); else the dots' own, or a faint pane would hide the one behind.
+    // the depth goes first and one layer is shaded, not all. Panes of one opacity print the
+    // same dots, so on a map with a single one the plain depth does (it stays between the
+    // dots, where nothing reads it any more); else the dots' own: a faint pane would take away
+    // the tint of a denser one behind it.
     if (this.vao && this.transCount > 0) {
       t.mark(PASS.GLASS);
       const at = (this.opaqueCount + this.cutoutCount + this.skyCount) * 4;

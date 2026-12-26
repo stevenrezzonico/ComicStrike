@@ -4,7 +4,7 @@
 // bulk of the world draws with a shader that never discards.
 import assert from 'node:assert/strict';
 import {
-  GBUFFER_SHADERS, WORLD_VS, WORLD_FS, WORLD_SOLID_FS, DECAL_FS, SHADOW_FS, COMPOSITE_FS, INK_FS, INK_CELL_FS, INK_MASK_FS, INK_TILE, INK_CELL, INK_REACH, G_FLAGS,
+  GBUFFER_SHADERS, WORLD_VS, WORLD_FS, WORLD_SOLID_FS, GLASS_VS, GLASS_DOTS_FS, DECAL_FS, SHADOW_FS, COMPOSITE_FS, INK_FS, INK_CELL_FS, INK_MASK_FS, INK_TILE, INK_CELL, INK_REACH, G_FLAGS,
   CLOUD_PERIOD,
 } from '../client/gl/shaders.js';
 import { FlashLights, MAX_FLASHES } from '../client/gl/flashes.js';
@@ -13,6 +13,8 @@ import { boxWorld } from './worlds.js';
 import { fullLight, cloudNoise } from '../client/gl/renderer.js';
 import { buildMapMesh, VERTEX_STRIDE, Atlas, ATLAS_MAX_H } from '../client/mapmesh.js';
 import { parseBSP } from '../shared/bsp.js';
+import { box } from '../shared/bspwriter.js';
+import { yard } from './harness.js';
 import { MAT, FLAG_ALPHATEST } from '../shared/materials.js';
 
 const outputs = (src) => [...new Set([...src.matchAll(/layout\(location ?= ?(\d)\) out vec[24]/g)].map((m) => +m[1]))].sort();
@@ -290,4 +292,16 @@ Deno.test('comic: effects in sight are drawn before the world, the rest after it
   d.drawFirst(view);
   d.draw(view);
   assert.deepEqual(drawn, [300, 400, 350, 380]);
+});
+
+Deno.test('comic: glass takes its depth first, with the vertices and dots its color has', () => {
+  assert.match(GLASS_VS, /invariant gl_Position;/); // (the color pass tests for the same depth)
+  const cell = /screenAt\(gl_FragCoord\.xy, v_col\.a, SCREEN_CELL\) < 0\.5\) (CUT|discard);/;
+  assert.match(WORLD_FS, cell);
+  assert.match(GLASS_DOTS_FS, cell);
+  // Plain depth only with a single opacity: a faint pane in front would hide a denser one's dots.
+  const mesh = (alphas) => buildMapMesh(yard((map) => alphas.forEach((a, i) =>
+    map.brushEntity({ classname: 'func_wall', rendermode: '2', renderamt: `${a}` }, [box(-64, i * 32, 0, 64, i * 32 + 8, 96, 'glass_med')]))));
+  assert.ok(mesh([90, 90]).transAlike);
+  assert.ok(!mesh([70, 90]).transAlike);
 });
