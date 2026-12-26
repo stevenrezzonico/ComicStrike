@@ -51,6 +51,12 @@ export class Skeleton {
       if (p >= i) throw new Error('bones must follow their parent');
       for (let c = 0; c < 3; c++) this.offset[i * 3 + c] = this.bind[i * 3 + c] - (p >= 0 ? this.bind[p * 3 + c] : 0);
     }
+    // One past the last bone hanging from each bone: what a turn of it moves (Pose.solve).
+    this.end = Uint8Array.from(this.parent, (_, i) => i + 1);
+    for (let i = this.count - 1; i > 0; i--) {
+      const p = this.parent[i];
+      if (p >= 0) this.end[p] = Math.max(this.end[p], this.end[i]);
+    }
   }
 
   // Bone index -> its left/right twin (itself on the center line), for mirrored meshes.
@@ -145,10 +151,12 @@ export class Pose {
     return this;
   }
 
-  // World transforms from the local ones (parents come first).
-  solve() {
-    const { parent, count } = this.skel;
-    for (let i = 0; i < count; i++) {
+  // World transforms from the local ones (parents come first): of all bones, or of bone
+  // `from` and what hangs from it when only it turned (a limb solve turns 14 bones a player
+  // a frame, and solving all 21 after each was over half of the animator's time).
+  solve(from = 0, to = this.skel.count) {
+    const parent = this.skel.parent;
+    for (let i = from; i < to; i++) {
       const p = parent[i];
       if (p < 0) {
         for (let c = 0; c < 4; c++) this.wrot[i * 4 + c] = this.rot[i * 4 + c]; // (subarray would allocate)
@@ -260,7 +268,7 @@ export class Pose {
       Q.conj(tmpQ, 0, this.wrot, p * 4);
       Q.mul(this.rot, i * 4, tmpQ, 0, q, qo);
     }
-    return this.solve();
+    return this.solve(i, this.skel.end[i]);
   }
 
   // Pre-multiplies bone i's world rotation by r (at ro), rewriting its local rotation.
@@ -273,7 +281,7 @@ export class Pose {
       Q.mul(this.rot, i * 4, tmpQ, 4, tmpQ, 0);
     }
     Q.normalize(this.rot, i * 4);
-    this.solve();
+    this.solve(i, this.skel.end[i]);
   }
 }
 

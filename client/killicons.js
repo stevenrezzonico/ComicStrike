@@ -74,10 +74,10 @@ export class KillIcons {
   }
 
   // Draws the icons not drawn yet, one per idle slice with room for it (a model and its
-  // icon take ~5-15 ms), so the first kills cost nothing.
+  // icon take ~5-10 ms; a 60 fps game never leaves 15), so the first kills cost nothing.
   prepare() {
     const step = (deadline) => {
-      if (deadline && deadline.timeRemaining() < 15) return (globalThis.requestIdleCallback || setTimeout)(step);
+      if (deadline && deadline.timeRemaining() < 10) return (globalThis.requestIdleCallback || setTimeout)(step);
       while (this.next < this.weapons.length && (!this.weapons[this.next] || this.urls[this.next])) this.next++;
       if (this.next >= this.weapons.length) return;
       this.url(this.next);
@@ -92,7 +92,9 @@ export class KillIcons {
     const cv = document.createElement('canvas');
     cv.width = w + 2 * RES;
     cv.height = h + 2 * RES;
-    const c = cv.getContext('2d');
+    // (In memory, not on the GPU: toDataURL of a GPU canvas waits for every frame queued
+    // there, and the first kill with each weapon froze a game whose GPU was busy.)
+    const c = cv.getContext('2d', { willReadFrequently: true });
     c.translate(RES, RES);
     c.beginPath();
     for (let i = 0; i < tris.length; i += 6) {

@@ -136,7 +136,10 @@
   #scope.cross, #scope.dot { display: block; }
   /* The hurt indicator (client/hurtdir.js): red ink arcs round the middle toward where the
      damage came from. */
-  #hurtdir { position: fixed; inset: 0; pointer-events: none; }
+  /* #hurtdir, #callouts and #fx are points without a size (what they hold hangs out of them): each
+     as large as the window made the compositor join the radar, the round bar and the kill feed into
+     one see-through layer of the whole screen, blended over the game every frame. */
+  #hurtdir { position: fixed; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
   #hurtdir svg { position: absolute; left: 50%; top: 50%; width: calc(38 * var(--vh)); height: calc(38 * var(--vh)); margin: calc(-19 * var(--vh)) 0 0 calc(-19 * var(--vh));
     overflow: visible; will-change: transform, opacity; }
   #hurtdir path { fill: var(--red); fill-opacity: 0.85; stroke: var(--ink); stroke-width: 0.6; stroke-linejoin: round; }
@@ -173,7 +176,7 @@
   #killfeed .ct { color: var(--ct); }
   /* Chat: paper strips above the HP, the newest at the bottom; the typing line under them. */
   /* Radio balloons and pings (client/callouts.js), the radio menu (Z / X / C). */
-  #callouts { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+  #callouts { position: fixed; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
   #callouts .balloon { position: absolute; left: 0; top: 0; max-width: 220px; padding: 4px 9px; white-space: nowrap;
     background: var(--paper-hi); border: 2px solid var(--ink); border-radius: 12px; font: 700 14px/1.2 var(--body);
     color: var(--ink); margin: -46px 0 0 -40px; box-shadow: 2px 2px 0 var(--ink); }
@@ -401,7 +404,7 @@
   .dp-caption em { display: block; font: calc(2.4 * var(--vh))/1.2 var(--body); }
   .dp-caption em:empty { display: none; }
   /* Comic sound words (client/inkwords.js). */
-  #fx { position: fixed; inset: 0; pointer-events: none; overflow: hidden; contain: strict; } /* a word's text relaid out inside it alone */
+  #fx { position: fixed; left: 0; top: 0; width: 0; height: 0; pointer-events: none; contain: layout size style; } /* a word's text relaid out inside it alone */
   .pop { position: absolute; left: 0; top: 0; will-change: transform; }
   .pop .in { position: absolute; left: 0; top: 0; display: grid; place-items: center; opacity: 0; } /* the pop: a Web Animation (client/inkwords.js) */
   .pop .bk, .pop .fg { position: absolute; inset: -46% -20%; }

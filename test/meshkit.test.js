@@ -284,3 +284,15 @@ Deno.test('light point: the lightmap under a point, like GoldSrc R_LightPoint', 
   assert.equal(s.lightAt(out, 0, 0, -20000), false, 'nothing below the map');
   assert.deepEqual([...out], [0, 0, 0]);
 });
+
+Deno.test('a turned bone moves itself and what hangs from it, as a full solve does', () => {
+  const skel = PLAYER_SKELETON, q = new Float32Array([0, 0, Math.SQRT1_2, Math.SQRT1_2]);
+  for (let i = 0; i < skel.count; i++) {
+    const pose = new Pose(skel).turn(1, 10, 20, 0).turn(8, 0, 40, 30).solve();
+    pose.applyWorld(i, q, 0);
+    pose.setWorldRotation(skel.count - 1 - i, q, 0);
+    const wpos = pose.wpos.slice(), wrot = pose.wrot.slice();
+    pose.solve();
+    assert.deepEqual([wpos, wrot], [pose.wpos, pose.wrot], skel.names[i]);
+  }
+});
