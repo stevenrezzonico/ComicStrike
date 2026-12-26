@@ -475,6 +475,8 @@ export class Renderer {
     // same dots, so on a map with a single one the plain depth does (it stays between the
     // dots, where nothing reads it any more); else the dots' own: a faint pane would take away
     // the tint of a denser one behind it.
+    // shortcut: a see-through '{' texture hides the panes behind its own holes (none of the 48 maps
+    // here has one), cut the holes in GLASS_DOTS_FS too once a map does.
     if (this.vao && this.transCount > 0) {
       t.mark(PASS.GLASS);
       const at = (this.opaqueCount + this.cutoutCount + this.skyCount) * 4;
