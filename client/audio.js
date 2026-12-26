@@ -13,20 +13,22 @@
 
 // Gunshot voices per weapon class: pow (sine [from Hz, to Hz, seconds, level]), puff
 // (low noise [low-pass Hz, level, seconds]), boom (low sine [Hz, level, seconds] or null),
-// rise (s to swell in), tail (s of low rumble). Tuned by measuring rise time and spectral
+// rise (s to swell in), tail (low rumble [seconds, level]). Pow and boom are played on the
+// horn wave (Sounds.horn): its overtones carry the big guns on small speakers, which play
+// nothing under ~200 Hz: on plain sines the AWP was quieter there than a pistol. Tuned by measuring rise time and spectral
 // centroid of offline renders, then by ear.
 export const STEP_RANGE = 1300; // units: footsteps farther off are not heard
 
 export const GUN_SOUNDS = {
-  pistol: { pow: [520, 170, 0.09, 0.7], puff: [900, 0.4, 0.08], boom: [110, 0.3, 0.1], rise: 0.01, tail: 0.2 },
-  heavy: { pow: [380, 110, 0.13, 0.8], puff: [700, 0.55, 0.14], boom: [80, 0.55, 0.18], rise: 0.012, tail: 0.4 },
-  smg: { pow: [600, 210, 0.07, 0.6], puff: [1000, 0.35, 0.06], boom: [120, 0.25, 0.07], rise: 0.009, tail: 0.15 },
-  rifle: { pow: [440, 140, 0.1, 0.75], puff: [800, 0.45, 0.1], boom: [95, 0.4, 0.13], rise: 0.011, tail: 0.3 },
-  sniper: { pow: [320, 90, 0.16, 0.85], puff: [600, 0.55, 0.2], boom: [70, 0.65, 0.3], rise: 0.014, tail: 0.7 },
-  shotgun: { pow: [300, 85, 0.14, 0.8], puff: [500, 0.7, 0.2], boom: [65, 0.65, 0.25], rise: 0.014, tail: 0.5 },
-  mg: { pow: [420, 130, 0.1, 0.75], puff: [750, 0.5, 0.11], boom: [90, 0.45, 0.14], rise: 0.011, tail: 0.35 },
-  silenced: { pow: [700, 350, 0.05, 0.22], puff: [1000, 0.3, 0.07], boom: null, rise: 0.012, tail: 0 }, // "pfft"
-  taser: { pow: [1100, 700, 0.14, 0.3], puff: [1900, 0.45, 0.16], boom: null, rise: 0.008, tail: 0 }, // a buzzing "bzzt"
+  pistol: { pow: [520, 170, 0.09, 0.87], puff: [900, 0.4, 0.08], boom: [110, 0.3, 0.1], rise: 0.01, tail: [0.2, 0.08] },
+  heavy: { pow: [350, 120, 0.16, 1.1], puff: [900, 0.65, 0.14], boom: [80, 0.45, 0.18], rise: 0.012, tail: [0.5, 0.2] },
+  smg: { pow: [640, 250, 0.06, 0.76], puff: [1200, 0.4, 0.05], boom: [120, 0.25, 0.07], rise: 0.01, tail: [0.12, 0.07] },
+  rifle: { pow: [430, 150, 0.1, 1.05], puff: [900, 0.5, 0.1], boom: [95, 0.35, 0.13], rise: 0.011, tail: [0.35, 0.12] },
+  sniper: { pow: [320, 80, 0.28, 1.15], puff: [900, 0.6, 0.18], boom: [70, 0.5, 0.3], rise: 0.014, tail: [0.9, 0.35] },
+  shotgun: { pow: [250, 90, 0.12, 0.9], puff: [1200, 1.9, 0.36], boom: [65, 0.5, 0.2], rise: 0.014, tail: [0.4, 0.2] },
+  mg: { pow: [340, 140, 0.09, 1.1], puff: [700, 0.7, 0.13], boom: [85, 0.4, 0.14], rise: 0.011, tail: [0.3, 0.15] },
+  silenced: { pow: [700, 350, 0.05, 0.22], puff: [1000, 0.3, 0.07], boom: null, rise: 0.012, tail: null }, // "pfft"
+  taser: { pow: [1100, 700, 0.14, 0.3], puff: [1900, 0.45, 0.16], boom: null, rise: 0.008, tail: null }, // a buzzing "bzzt"
 };
 
 // Mechanical clicks: band center (Hz), length (s), repeats. The draw (deploy) is one low soft
@@ -105,6 +107,7 @@ export class Sounds {
     this.master = null; // every sound goes through it (the volume cvar)
     this.bus = null; // low-pass before the master: flashbangs muffle the world
     this.open = 20000; // the bus's cutoff at rest: UNDER_CUTOFF with the head under water
+    this.horn = null; // a sine with a few soft overtones (a PeriodicWave), for the big low voices
     this.room = null; // the room echo (a convolver), fed by every voice
     this.stepVolume = 1; // footsteps, ours and others' (snd_footstep_volume)
     this.volume = 1;
@@ -170,6 +173,7 @@ export class Sounds {
     this.noise = ctx.createBuffer(1, n, n);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    this.horn = ctx.createPeriodicWave(new Float32Array(6), new Float32Array([0, 1, 0.45, 0.3, 0.15, 0.08]));
     // The room: a convolver over a generated impulse (0.7 s of dark noise dying away,
     // each ear its own), fed by every voice's send, back into the bus.
     const len = Math.round(n * 0.7), ir = ctx.createBuffer(2, len, n), k = 1 - Math.exp(-2 * Math.PI * 2200 / n);
@@ -283,10 +287,12 @@ export class Sounds {
     src.stop(end + 0.02);
   }
 
-  // Sine sweep into `out`: f0 -> f1, swelling over `attack`, dying over `decay`.
+  // Sine sweep into `out`: f0 -> f1, swelling over `attack`, dying over `decay`. `type`: an
+  // oscillator's, or a PeriodicWave (this.horn).
   tone(out, t, f0, f1, level, decay, delay = 0, type = 'sine', attack = ATTACK * 0.75) {
     const ctx = this.ctx, osc = ctx.createOscillator(), g = ctx.createGain();
-    osc.type = type;
+    if (typeof type === 'string') osc.type = type;
+    else osc.setPeriodicWave(type);
     const t0 = t + delay, end = t0 + attack + decay;
     osc.frequency.setValueAtTime(f0, t0);
     osc.frequency.exponentialRampToValueAtTime(Math.max(f1, 1), end);
@@ -304,10 +310,10 @@ export class Sounds {
     const v = this.voice(x, y, z, volume * 0.6, 900, 8000);
     if (!v) return;
     const [f0, f1, powTime, powLevel] = p.pow, [lp, puffLevel, puffTime] = p.puff;
-    this.tone(v.out, v.t, f0 * pitch, f1 * pitch, powLevel, powTime, 0, 'sine', p.rise);
+    this.tone(v.out, v.t, f0 * pitch, f1 * pitch, powLevel, powTime, 0, p.boom ? this.horn : 'sine', p.rise);
     this.burst(v.out, v.t, 50, lp * pitch, puffLevel, puffTime, 0, p.rise * 1.4);
-    if (p.boom) this.tone(v.out, v.t, p.boom[0], p.boom[0] * 0.6, p.boom[1], p.boom[2], 0, 'sine', p.rise * 1.6);
-    if (p.tail) this.burst(v.out, v.t, 50, 450, puffLevel * 0.2, p.tail, 0.01, 0.04);
+    if (p.boom) this.tone(v.out, v.t, p.boom[0], p.boom[0] * 0.6, p.boom[1], p.boom[2], 0, this.horn, p.rise * 1.6);
+    if (p.tail) this.burst(v.out, v.t, 50, 450, p.tail[1], p.tail[0], 0.01, 0.04);
   }
 
   // Mechanical click `name` (CLICKS) at (x, y, z) (null: ours), after `delay` seconds.
