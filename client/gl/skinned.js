@@ -8,6 +8,8 @@ import { program } from './program.js';
 import { SKINNED_VS, SKINNED_FS, SKINNED_SHADOW_FS } from './shaders.js';
 import { MESH_STRIDE, indexMesh } from './meshkit.js';
 import { MAX_BONES } from '../anim/skeleton.js';
+import { sphereInViewAt } from './mat4.js';
+import { Trace, traceHull, HULL_POINT } from '../../shared/trace.js';
 
 // Sun-ish direction for the two tones: from above, slightly in front.
 const LIGHT_DIR = (() => {
@@ -46,6 +48,11 @@ export class SkinnedMesh {
     this.count = ix.indices.length;
     this.indexType = ix.indices.BYTES_PER_ELEMENT === 2 ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT;
     this.bones = ix.bones; // bone matrices its vertices use
+    this.shell = false; // drawn from its inside too (a smoke cloud with the camera in it)
+    const v = new Float32Array(ix.vertices.buffer, 0, ix.vertexCount * MESH_STRIDE / 4);
+    let far = 0;
+    for (let i = 0; i < v.length; i += MESH_STRIDE / 4) far = Math.max(far, v[i] * v[i] + v[i + 1] * v[i + 1] + v[i + 2] * v[i + 2]);
+    this.radius = Math.sqrt(far); // its farthest vertex from the origin (as built, bones at rest)
     this.vao = gl.createVertexArray();
     gl.bindVertexArray(this.vao);
     this.vbo = gl.createBuffer();
@@ -150,13 +157,138 @@ export class SkinnedRenderer {
     gl.uniformMatrix4fv(this.prog.loc.u_bones, false, foldBones(this.bones, model, skin, mesh.bones), 0, mesh.bones * 16);
     gl.uniform3fv(this.prog.loc.u_light, light);
     gl.bindVertexArray(mesh.vao);
+    if (mesh.shell && !effectPerf.shells) gl.disable(gl.CULL_FACE);
     gl.drawElements(gl.TRIANGLES, mesh.count, mesh.indexType, 0);
+    if (!mesh.shell) return;
+    if (!effectPerf.shells) {
+      gl.enable(gl.CULL_FACE);
+      return;
+    }
+    // The inside after the outside, so whatever the outside covers is not shaded twice.
+    gl.cullFace(gl.FRONT);
+    gl.drawElements(gl.TRIANGLES, mesh.count, mesh.indexType, 0);
+    gl.cullFace(gl.BACK);
   }
 
   end() {
     const gl = this.gl;
     gl.bindVertexArray(null);
     gl.frontFace(gl.CW);
+  }
+}
+
+// Temporary switches for measuring (client/gl/grenadefx.js and blast.js show them as `perf`):
+// first: effects in sight before the world; sort: nearest first; cull: only what the view
+// holds; shells: a cloud's outside before its inside.
+export const effectPerf = { first: true, sort: true, cull: true, shells: true };
+
+const HIDDEN = 0, FIRST = 1, REST = 2; // when an effect is drawn
+const BESIDE = 140; // an effect this near is drawn first with no look (about a smoke's radius)
+const KEY = 4096; // a sort key: whole units of distance times this, plus the draw
+
+// The opaque draws of the effects (GrenadeFx, Blasts): smoke, fires, explosions can cover
+// the screen, so whatever they hide should not be shaded first. An effect the camera has a
+// clear line to is drawn before the world (drawFirst), the rest after it (draw: a wall may
+// hide them), the nearest draw first, none outside the view.
+export class EffectDraws {
+  // At most `draws` draws of `effects` effects.
+  constructor(gl, draws, effects) {
+    this.renderer = new SkinnedRenderer(gl);
+    this.perf = effectPerf;
+    this.world = null; // the CollisionWorld and WorldVis (main sets them with the map)
+    this.vis = null;
+    // Per frame: what to draw.
+    this.n = 0;
+    this.mesh = new Array(draws).fill(null);
+    this.model = Array.from({ length: draws }, () => new Float32Array(16));
+    this.light = Array.from({ length: draws }, () => new Float32Array(3));
+    this.emissive = new Uint8Array(draws);
+    this.effect = new Int16Array(draws); // the effect a draw belongs to, -1: none (drawn after the world)
+    this.onFloor = new Uint8Array(draws); // lies on the floor: after the marks and shadows printed there
+    this.middle = new Float64Array(effects * 3); // the effects' middles
+    this.reach = new Float64Array(effects); // how far their draws in view reach from there
+    this.when = new Uint8Array(effects);
+    this.key = new Float64Array(draws); // -1: out of the view
+    this.order = new Float64Array(draws);
+    this.eye = new Float32Array(3);
+    this.ball = new Float64Array(4);
+    this.box = new Float64Array(6);
+    this.trace = new Trace();
+  }
+
+  // Before the world is drawn.
+  drawFirst(viewProj) {
+    if (!this.n) return;
+    eyeOf(this.eye, viewProj);
+    this.reach.fill(0);
+    for (let i = 0; i < this.n; i++) this.place(viewProj, i);
+    for (let e = 0; e < this.when.length; e++) this.when[e] = this.reach[e] > 0 ? this.sight(e * 3) : HIDDEN;
+    this.run(viewProj, FIRST);
+  }
+
+  // After the world, decals and shadows.
+  draw(viewProj) {
+    if (!this.n) return;
+    if (this.vis && this.perf.cull) {
+      const b = this.box, m = this.middle;
+      for (let e = 0; e < this.when.length; e++) {
+        if (this.when[e] !== REST) continue;
+        for (let c = 0; c < 3; c++) {
+          b[c] = m[e * 3 + c] - this.reach[e];
+          b[c + 3] = m[e * 3 + c] + this.reach[e];
+        }
+        if (!this.vis.seesBox(b)) this.when[e] = HIDDEN;
+      }
+    }
+    this.run(viewProj, REST);
+  }
+
+  // Draw i's sort key, -1 out of the view, and its part of its effect's reach.
+  place(viewProj, i) {
+    const m = this.model[i], b = this.ball, s = this.mesh[i].radius;
+    b[0] = m[12]; b[1] = m[13]; b[2] = m[14];
+    b[3] = s * Math.sqrt(Math.max(m[0] * m[0] + m[1] * m[1] + m[2] * m[2], m[4] * m[4] + m[5] * m[5] + m[6] * m[6],
+      m[8] * m[8] + m[9] * m[9] + m[10] * m[10]));
+    if (this.perf.cull && !sphereInViewAt(viewProj, b)) {
+      this.key[i] = -1;
+      return;
+    }
+    const dx = b[0] - this.eye[0], dy = b[1] - this.eye[1], dz = b[2] - this.eye[2];
+    // A round thing by its near side, a flat one facing the camera (emissive) by its middle.
+    const d = Math.sqrt(dx * dx + dy * dy + dz * dz) - (this.emissive[i] ? 0 : b[3]);
+    this.key[i] = this.perf.sort ? Math.floor(Math.max(d, 0)) * KEY + i : i;
+    const e = this.effect[i];
+    if (e < 0) return;
+    const q = this.middle, ex = b[0] - q[e * 3], ey = b[1] - q[e * 3 + 1], ez = b[2] - q[e * 3 + 2];
+    this.reach[e] = Math.max(this.reach[e], Math.sqrt(ex * ex + ey * ey + ez * ez) + b[3]);
+  }
+
+  // FIRST with a clear line to the effect whose middle is at o in `middle`, else REST.
+  sight(o) {
+    const q = this.middle, e = this.eye;
+    if (!this.perf.first || !this.world) return REST;
+    const dx = q[o] - e[0], dy = q[o + 1] - e[1], dz = q[o + 2] - e[2];
+    if (dx * dx + dy * dy + dz * dz < BESIDE * BESIDE) return FIRST;
+    traceHull(this.world, HULL_POINT, e[0], e[1], e[2], q[o], q[o + 1], q[o + 2], this.trace);
+    return this.trace.fraction === 1 ? FIRST : REST;
+  }
+
+  run(viewProj, when) {
+    let k = 0;
+    for (let i = 0; i < this.n; i++) {
+      if (this.key[i] < 0) continue;
+      const e = this.effect[i], w = e < 0 ? REST : this.when[e];
+      if ((w === FIRST && this.onFloor[i] ? REST : w) === when) this.order[k++] = this.key[i];
+    }
+    if (!k) return;
+    if (this.perf.sort) this.order.subarray(0, k).sort();
+    const r = this.renderer;
+    r.begin(viewProj);
+    for (let j = 0; j < k; j++) {
+      const i = this.order[j] % KEY;
+      r.draw(this.mesh[i], this.model[i], IDENTITY_SKIN, this.light[i], this.emissive[i]);
+    }
+    r.end();
   }
 }
 

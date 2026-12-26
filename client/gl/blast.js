@@ -7,7 +7,7 @@
 // along the ground and a column rising out of it. They run on the effects' clock (clock.fx:
 // slowed for the bomb, client/bombfx.js). Fixed pools: nothing allocates per frame.
 
-import { SkinnedRenderer, SkinnedMesh, IDENTITY_SKIN, modelLight } from './skinned.js';
+import { EffectDraws, SkinnedMesh, modelLight } from './skinned.js';
 import { MeshBuilder } from './meshkit.js';
 import { clock } from '../clock.js';
 
@@ -34,6 +34,7 @@ const LAYERS = [
   { color: [0.8, 0.5, 0.08], r: 0.72, shrink: 0.36, lift: 0.06 },
   { color: [0.8, 0.76, 0.36], r: 0.42, shrink: 0.22, lift: 0.12 },
 ];
+const DRAWS = MAX_BLASTS * (LAYERS.length + MAX_PUFFS);
 const SMOKE = [0.94, 0.93, 0.89];
 const SMOKE_LIGHT = 1.35; // smoke is lit at least this much (the map's full light is about 1.1)
 const SPHERE = [[0, -1], [0.7, -0.7], [1, 0], [0.7, 0.7], [0, 1]];
@@ -72,11 +73,11 @@ const smooth = (a, b, x) => {
   return t * t * (3 - 2 * t);
 };
 
-export class Blasts {
+export class Blasts extends EffectDraws {
   // view: the camera's view matrix (read every draw: the fire faces the camera).
   constructor(gl, view) {
+    super(gl, DRAWS, DRAWS);
     this.view = view;
-    this.renderer = new SkinnedRenderer(gl);
     this.burst = LAYERS.map((l, i) =>
       Array.from({ length: FRAMES }, (_, f) => new SkinnedMesh(gl, buildBurst(l.color, 101 + i * 31 + f * 7))));
     this.puff = [new SkinnedMesh(gl, buildPuff(3)), new SkinnedMesh(gl, buildPuff(17))];
@@ -84,7 +85,7 @@ export class Blasts {
     this.pos = new Float32Array(MAX_BLASTS * 3);
     this.radius = new Float32Array(MAX_BLASTS);
     this.spin = new Float32Array(MAX_BLASTS);
-    this.light = Array.from({ length: MAX_BLASTS }, () => new Float32Array([1, 1, 1]));
+    this.lit = Array.from({ length: MAX_BLASTS }, () => new Float32Array([1, 1, 1]));
     this.dir = new Float32Array(MAX_BLASTS * MAX_PUFFS * 3); // puff directions
     this.size = new Float32Array(MAX_BLASTS * MAX_PUFFS);
     this.kind = new Uint8Array(MAX_BLASTS * MAX_PUFFS); // P_BURST, P_SKIRT, P_COLUMN
@@ -93,7 +94,6 @@ export class Blasts {
     this.smokeLife = new Float32Array(MAX_BLASTS);
     this.next = 0;
     this.time = 0;
-    this.m = new Float32Array(16);
     this.lm = new Float32Array(3);
     this.pp = new Float64Array(4);
   }
@@ -112,10 +112,10 @@ export class Blasts {
     this.smokeLife[k] = bomb ? BOMB_SMOKE : SMOKE_LIFE;
     this.puffs[k] = bomb ? MAX_PUFFS : PUFFS;
     this.spin[k] = Math.random() * Math.PI * 2;
-    if (surfaces && surfaces.lightAt(this.lm, x, y, z + 16)) modelLight(this.light[k], this.lm);
-    else this.light[k].fill(1);
+    if (surfaces && surfaces.lightAt(this.lm, x, y, z + 16)) modelLight(this.lit[k], this.lm);
+    else this.lit[k].fill(1);
     // White smoke: dots only on its shadow side, even in a dim spot.
-    for (let c = 0; c < 3; c++) this.light[k][c] = Math.max(this.light[k][c], SMOKE_LIGHT);
+    for (let c = 0; c < 3; c++) this.lit[k][c] = Math.max(this.lit[k][c], SMOKE_LIGHT);
     for (let i = 0; i < this.puffs[k]; i++) { // outward, mostly sideways and up
       const kind = i < PUFFS ? P_BURST : i < PUFFS + SKIRT ? P_SKIRT : P_COLUMN;
       const n = kind === P_BURST ? PUFFS : SKIRT, j = kind === P_SKIRT ? i - PUFFS : i;
@@ -134,19 +134,27 @@ export class Blasts {
     this.start.fill(-1e9);
   }
 
-  draw(viewProj) {
+  // Draw n: `mesh` for blast k, its matrix written by the caller. Each is an effect of its
+  // own to EffectDraws: the bomb's puffs spread round corners and through roofs, and drawn
+  // first by a look at its middle alone, those behind walls were shaded for nothing.
+  push(mesh, k, emissive) {
+    const n = this.n++, m = this.model[n];
+    this.mesh[n] = mesh;
+    this.light[n].set(this.lit[k]);
+    this.emissive[n] = emissive;
+    this.effect[n] = n;
+    for (let c = 0; c < 3; c++) this.middle[n * 3 + c] = m[12 + c];
+  }
+
+  drawFirst(viewProj) {
     this.time = clock.fx; // (as add() stamps them)
-    let begun = false;
-    const r = this.renderer, v = this.view, m = this.m;
+    this.n = 0;
+    const v = this.view;
     // Camera axes in the world: right, up, and toward the camera.
     const rx = v[0], ry = v[4], rz = v[8], ux = v[1], uy = v[5], uz = v[9], bx = v[2], by = v[6], bz = v[10];
     for (let k = 0; k < MAX_BLASTS; k++) {
       const t = this.time - this.start[k], life = this.smokeLife[k], fireLife = this.fireLife[k];
       if (t < 0 || t > life) continue;
-      if (!begun) {
-        r.begin(viewProj);
-        begun = true;
-      }
       const R = this.radius[k], x = this.pos[k * 3], y = this.pos[k * 3 + 1], z = this.pos[k * 3 + 2] + R * 0.3;
       if (t < fireLife) {
         // Pops past full size, settles, then each layer shrinks away (the core first).
@@ -156,13 +164,14 @@ export class Blasts {
         for (let l = 0; l < LAYERS.length; l++) {
           const L = LAYERS[l], sc = R * L.r * pop * (1 - smooth(L.shrink * stretch, fireLife, t));
           if (sc < 1) continue;
+          const m = this.model[this.n];
           // Columns: x along the turned right axis, y away from the camera (keeps the
           // winding), z along the turned up axis; lifted toward the camera per layer.
           m[0] = (rx * c + ux * s) * sc; m[1] = (ry * c + uy * s) * sc; m[2] = (rz * c + uz * s) * sc; m[3] = 0;
           m[4] = -bx * R; m[5] = -by * R; m[6] = -bz * R; m[7] = 0;
           m[8] = (ux * c - rx * s) * sc; m[9] = (uy * c - ry * s) * sc; m[10] = (uz * c - rz * s) * sc; m[11] = 0;
           m[12] = x + bx * R * L.lift; m[13] = y + by * R * L.lift; m[14] = z + bz * R * L.lift; m[15] = 1;
-          r.draw(this.burst[l][frame], m, IDENTITY_SKIN, this.light[k], 1);
+          this.push(this.burst[l][frame], k, 1);
         }
       }
       // Smoke: thrown out fast, slowing, rising; grows, then shrinks away at the end. The
@@ -193,15 +202,16 @@ export class Blasts {
           P[3] = z + R * (0.5 + 0.55 * c) * (1 - Math.exp(-u * 0.9));
         }
         if (P[0] < 1) continue;
+        const m = this.model[this.n];
         m.fill(0);
         m[0] = m[5] = m[10] = P[0];
         m[15] = 1;
         m[12] = P[1];
         m[13] = P[2];
         m[14] = P[3];
-        r.draw(this.puff[i & 1], m, IDENTITY_SKIN, this.light[k], 0);
+        this.push(this.puff[i & 1], k, 0);
       }
     }
-    if (begun) r.end();
+    super.drawFirst(viewProj);
   }
 }

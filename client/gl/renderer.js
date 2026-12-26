@@ -406,7 +406,12 @@ export class Renderer {
     }
     const w = this.world;
     const t = this.timer;
-    this.flashes.update(time);
+    this.flashes.update(time, this.perf.flashCull ? viewProj : null);
+    // Smoke, fires and explosions in sight before the world: it is not shaded behind them.
+    if (overlays) {
+      t.mark(PASS.EFFECTS);
+      for (let i = 0; i < overlays.length; i++) if (overlays[i].drawFirst) overlays[i].drawFirst(still);
+    }
     if (this.vao) {
       t.mark(PASS.WORLD);
       gl.activeTexture(gl.TEXTURE0);

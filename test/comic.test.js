@@ -8,6 +8,8 @@ import {
   CLOUD_PERIOD,
 } from '../client/gl/shaders.js';
 import { FlashLights, MAX_FLASHES } from '../client/gl/flashes.js';
+import { EffectDraws } from '../client/gl/skinned.js';
+import { boxWorld } from './worlds.js';
 import { fullLight, cloudNoise } from '../client/gl/renderer.js';
 import { buildMapMesh, VERTEX_STRIDE, Atlas, ATLAS_MAX_H } from '../client/mapmesh.js';
 import { parseBSP } from '../shared/bsp.js';
@@ -240,4 +242,52 @@ Deno.test('wall marks: walls that stand still only (lines on ceilings, sliding o
   const fn = WORLD_FS.slice(WORLD_FS.indexOf('float wallMarks('), WORLD_FS.indexOf('vec3 crispLight('));
   assert.match(fn, /abs\(n\.z\) > 0\.7/);
   assert.match(fn, /\(flags & 256u\) != 0u\) return 0\.0/);
+});
+
+Deno.test('comic: flash lights whose reach misses the view are left out', () => {
+  const view = new Float32Array([0, 0, 1, 1, -1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -8, 0]); // from the origin along +x, 90 degrees
+  const f = new FlashLights();
+  f.hold(1, -300, 0, 0, 200, 0.5); // behind
+  f.hold(2, 300, 0, 0, 200, 0.4);
+  f.add(-300, 0, 0, 350, 1, 1, 0); // behind, reaching past the eye
+  f.add(0, 900, 0, 100, 1, 1, 0); // beside
+  f.update(0, view);
+  assert.deepEqual([f.count, f.pos[0], f.pos[4], f.pos[7]], [2, 300, -300, 350]);
+  f.hold(1, -300, 0, 0, 200, 0.5);
+  f.hold(2, 300, 0, 0, 200, 0.4);
+  f.update(0);
+  assert.equal(f.count, 4, 'all without a view, the held one behind not forgotten');
+});
+
+Deno.test('comic: effects in sight are drawn before the world, the rest after it, nearest first, none behind us', () => {
+  const view = new Float32Array([0, 0, 1, 1, -1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -8, 0]);
+  const gl = new Proxy({}, { get: () => () => 1 });
+  const d = new EffectDraws(gl, 8, 4), drawn = [];
+  d.renderer = { begin() {}, end() {}, draw: (_mesh, model) => drawn.push(model[12]) };
+  d.world = boxWorld([{ min: [490, 50, -200], max: [500, 400, 200] }]);
+  const add = (effect, x, y, floor = 0) => {
+    const i = d.n++, m = d.model[i];
+    m[0] = m[5] = m[10] = m[15] = 1;
+    m[12] = x;
+    m[13] = y;
+    d.mesh[i] = { radius: 10 };
+    d.effect[i] = effect;
+    d.onFloor[i] = floor;
+    if (effect >= 0) d.middle.set([x, y, 0], effect * 3);
+  };
+  add(0, 400, 0);
+  add(0, 380, 0, 1); // a pool on the floor: after the shadows there
+  add(1, 300, 0);
+  add(2, 600, 200); // behind the box
+  add(3, -300, 0); // behind us
+  add(-1, 350, 0); // a grenade in flight
+  d.drawFirst(view);
+  assert.deepEqual(drawn, [300, 400]);
+  d.draw(view);
+  assert.deepEqual(drawn, [300, 400, 350, 380, 600]);
+  d.vis = { seesBox: (b) => b[0] < 500 }; // the one behind the box in no visible leaf
+  drawn.length = 0;
+  d.drawFirst(view);
+  d.draw(view);
+  assert.deepEqual(drawn, [300, 400, 350, 380]);
 });

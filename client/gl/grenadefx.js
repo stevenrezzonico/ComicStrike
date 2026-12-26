@@ -8,7 +8,7 @@
 // it. One draw call per grenade, effect, cloud, puff, pool or tongue; nothing allocates
 // per frame.
 
-import { SkinnedRenderer, SkinnedMesh, IDENTITY_SKIN, modelLight, eyeOf } from './skinned.js';
+import { EffectDraws, SkinnedMesh, modelLight, eyeOf } from './skinned.js';
 import { MeshBuilder } from './meshkit.js';
 import { buildBurst, rng } from './blast.js';
 import {
@@ -123,9 +123,11 @@ export function buildFlame(seed) {
     }
   }
   const b = new MeshBuilder();
-  FLAME_LAYERS.forEach((L, l) => {
+  // (the nearest layer first in the mesh, so what it covers of the others is not shaded)
+  for (let l = FLAME_LAYERS.length - 1; l >= 0; l--) {
+    const L = FLAME_LAYERS[l];
     b.color(L.color).push().translate(0, -l * FLAME_THIN, L.z).scale(L.w, 1, L.h).extrude(pts, FLAME_THIN).pop();
-  });
+  }
   return b.build();
 }
 
@@ -134,15 +136,15 @@ export function buildFlame(seed) {
 // plane; drawn on the floor scaled to the fire's radius.
 export function buildPool(seed) {
   const b = new MeshBuilder();
-  POOL.forEach((color, l) => {
+  for (let l = POOL.length - 1; l >= 0; l--) { // the upper, smaller disc first, as buildFlame
     const p1 = seed * 2.1 + l * 1.3, p2 = seed * 0.7 + l * 2.9, lobes = 8 + l;
     const warp = (q) => {
       const a = Math.atan2(q[1], q[0]), s = 1 + 0.12 * Math.sin(lobes * a + p1) + 0.06 * Math.sin(3 * a + p2);
       return [q[0] * s, q[1] * s, q[2]];
     };
-    b.color(color).warp(warp).push().translate(0, 0, l * 0.008).scale(l ? 0.58 : 1, l ? 0.58 : 1, 1)
+    b.color(POOL[l]).warp(warp).push().translate(0, 0, l * 0.008).scale(l ? 0.58 : 1, l ? 0.58 : 1, 1)
       .lathe([[0, -0.003], [1, -0.003], [1, 0.003], [0, 0.003]], 36).pop().warp();
-  });
+  }
   return b.build();
 }
 
@@ -150,13 +152,16 @@ function buildBall(color) {
   return new MeshBuilder().color(color).lathe(SPHERE, 8).build();
 }
 
-export class GrenadeFx {
+export class GrenadeFx extends EffectDraws {
   // guns: GunMeshes (grenade models).
   constructor(gl, guns) {
+    super(gl, DRAWS, MAX_EFFECTS);
     this.gl = gl;
     this.guns = guns;
-    this.renderer = new SkinnedRenderer(gl);
     this.clouds = Array.from({ length: SMOKE_SHAPES }, (_, i) => new SkinnedMesh(gl, buildSmokeCloud(SMOKE_COLOR, i + 1)));
+    // A cloud's inside is drawn too: with the camera in it the near plane cuts the shell,
+    // and the culled back faces left a see-through band (the composite fogs the rest).
+    for (const c of this.clouds) c.shell = true;
     this.flames = Array.from({ length: FLAME_FRAMES }, (_, f) => new SkinnedMesh(gl, buildFlame(211 + f * 11)));
     this.pools = Array.from({ length: POOL_SHAPES }, (_, i) => new SkinnedMesh(gl, buildPool(i + 1)));
     this.spark = new SkinnedMesh(gl, buildBurst([0.8, 0.7, 0.25], 57));
@@ -173,17 +178,10 @@ export class GrenadeFx {
     this.curTick = 0;
     this.prevTick = 0;
     this.version = 0; // bumps on push
-    // Per frame: what to draw.
-    this.n = 0;
-    this.mesh = new Array(DRAWS).fill(null);
-    this.model = Array.from({ length: DRAWS }, () => new Float32Array(16));
-    this.light = Array.from({ length: DRAWS }, () => new Float32Array(3));
-    this.emissive = new Uint8Array(DRAWS);
-    // Draws turned to face the camera in draw(): width, height, lift toward the camera.
+    // Draws turned to face the camera in drawFirst(): width, height, lift toward the camera.
     this.face = new Uint8Array(DRAWS);
     this.faceSize = new Float32Array(DRAWS * 3);
     this.faceBase = new Float32Array(DRAWS * 3);
-    this.eye = new Float32Array(3);
     this.lightOf = new Map(); // effect id -> map light at it (looked up once)
     this.seen = new Set(); // effect ids already announced
     this.onEffect = null; // (kind, weapon, x, y, z) for each new effect: sounds, debris
@@ -236,6 +234,8 @@ export class GrenadeFx {
     const a = span > 0 ? Math.min(Math.max((t - this.prevTick) / span, 0), 1.5) : 1;
     let n = 0;
     this.face.fill(0);
+    this.onFloor.fill(0);
+    this.effect.fill(-1);
     for (let k = 0; k < c.count; k++) {
       const mesh = this.guns.mesh[c.weapon[k]];
       if (!mesh) continue;
@@ -256,15 +256,17 @@ export class GrenadeFx {
       n++;
     }
     const ahead = (t - this.curTick) / 64; // seconds since the newest list
-    for (let k = 0; k < c.fxCount; k++) {
+    for (let k = 0, first = n; k < c.fxCount; k++, first = n) {
       const kind = c.fxKind[k], age = c.fxAge[k] + ahead;
       const x = c.fxPos[k * 3], y = c.fxPos[k * 3 + 1], z = c.fxPos[k * 3 + 2];
       let mesh = null, sx = 1, sz = 1;
       if (kind === FX_SMOKE) {
         n = this.smoke(n, c.fxId[k], age, c.fxPos, k * 3, this.lightAt(c.fxId[k], x, y, z, surfaces));
+        this.group(k, first, n, x, y, z + 50);
         continue;
       } else if (kind === FX_FIRE) {
         n = this.fire(n, c.fxId[k], age, x, y, z, this.lightAt(c.fxId[k], x, y, z, surfaces));
+        this.group(k, first, n, x, y, z + 50);
         continue;
       } else if (kind === FX_FLASH) { // grows in 60 ms, gone 0.3 s later
         const s = 75 * (age < 0.06 ? age / 0.06 : Math.max(0, 1 - (age - 0.06) / 0.3));
@@ -293,6 +295,14 @@ export class GrenadeFx {
       n++;
     }
     this.n = n;
+  }
+
+  // Draws first..n-1 are effect k's, its middle at (x, y, z).
+  group(k, first, n, x, y, z) {
+    this.effect.fill(k, first, n);
+    this.middle[k * 3] = x;
+    this.middle[k * 3 + 1] = y;
+    this.middle[k * 3 + 2] = z;
   }
 
   // The map light at effect `id` (looked up once).
@@ -342,6 +352,7 @@ export class GrenadeFx {
     place(this.model[n], x, y, z + 1, turn + age * 0.05, R * pulse, R * pulse, R);
     this.mesh[n] = this.pools[id % POOL_SHAPES];
     this.emissive[n] = 1;
+    this.onFloor[n] = 1;
     n++;
     for (let i = 0; i < BASE_FLAMES + TALL_FLAMES; i++) {
       const tall = i >= BASE_FLAMES, k = tall ? i - BASE_FLAMES : i;
@@ -399,9 +410,8 @@ export class GrenadeFx {
     return n;
   }
 
-  draw(viewProj) {
+  drawFirst(viewProj) {
     if (!this.n) return;
-    const r = this.renderer;
     // Flames stand up and turn to the camera (thin side away), lifted toward it per layer.
     eyeOf(this.eye, viewProj);
     for (let i = 0; i < this.n; i++) {
@@ -418,17 +428,7 @@ export class GrenadeFx {
       m[10] = h;
       m[12] = bx + cx * lift; m[13] = by + cy * lift; m[14] = this.faceBase[i * 3 + 2]; m[15] = 1;
     }
-    r.begin(viewProj);
-    const gl = r.gl;
-    for (let i = 0; i < this.n; i++) {
-      // A cloud's inside is drawn too: with the camera in it the near plane cuts the shell,
-      // and the culled back faces left a see-through band (the composite fogs the rest).
-      const cloud = this.clouds.includes(this.mesh[i]);
-      if (cloud) gl.disable(gl.CULL_FACE);
-      r.draw(this.mesh[i], this.model[i], IDENTITY_SKIN, this.light[i], this.emissive[i]);
-      if (cloud) gl.enable(gl.CULL_FACE);
-    }
-    r.end();
+    super.drawFirst(viewProj);
   }
 }
 

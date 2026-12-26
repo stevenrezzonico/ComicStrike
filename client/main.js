@@ -648,7 +648,7 @@ function buildMap(name, buffer, untrusted, tf) {
   renderer.loadMap(mesh, bsp);
   renderer.clearBroken(); // the last map's broken slots mean nothing here
   step('upload');
-  models.vis = renderer.vis;
+  models.vis = fx.vis = blasts.vis = renderer.vis;
   models.setSun(sunOf(bsp.entities));
   renderer.setSky(sunOf(bsp.entities), name, fogOf(bsp.entities));
   decals.clear();
@@ -669,7 +669,7 @@ function buildMap(name, buffer, untrusted, tf) {
   tracers.warm(CLIP_ALL);
   teamMarks.warm();
   step('warm');
-  world = CollisionWorld.fromBSP(bsp);
+  world = fx.world = blasts.world = CollisionWorld.fromBSP(bsp);
   scape.liquidAt = world.liquids ? liquidAtP : null;
   models.liquidAt = world.liquids ? liquidAtP : null;
   world.surfaces = new SurfaceMap(bsp);

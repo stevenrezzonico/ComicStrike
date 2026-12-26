@@ -5,6 +5,8 @@
 // the newest replacing whichever has least left; WORLD_FS adds them up per pixel. Nothing
 // allocated per frame.
 
+import { sphereInViewAt } from './mat4.js';
+
 export const MAX_FLASHES = 4;
 export const MAX_HELD = 2;
 
@@ -24,6 +26,7 @@ export class FlashLights {
     this.hk = new Float32Array(MAX_HELD);
     this.hfresh = new Uint8Array(MAX_HELD); // held since the last update
     this.hn = 0;
+    this.ball = new Float64Array(4);
   }
 
   // A flash at (x, y, z) reaching r units, `strength` of full light at its middle,
@@ -61,7 +64,8 @@ export class FlashLights {
 
   // Fades the flashes to `time`, drops the held lights not refreshed since the last
   // update, and packs the live ones: held first, then the flashes while there is room.
-  update(time) {
+  // viewProj: those whose reach misses the view are left out (every world pixel adds up all).
+  update(time, viewProj = null) {
     let n = 0;
     for (let i = 0; i < this.hn; i++) {
       if (!this.hfresh[i]) continue;
@@ -74,18 +78,27 @@ export class FlashLights {
       n++;
     }
     this.hn = n;
-    for (let i = 0; i < n; i++) {
-      for (let c = 0; c < 4; c++) this.pos[i * 4 + c] = this.hpos[i * 4 + c];
-      this.k[i] = this.hk[i];
+    n = 0;
+    for (let i = 0; i < this.hn; i++) {
+      for (let c = 0; c < 4; c++) this.pos[n * 4 + c] = this.hpos[i * 4 + c];
+      if (viewProj && !this.reaches(viewProj, n)) continue;
+      this.k[n++] = this.hk[i];
     }
     for (let i = 0; i < MAX_FLASHES && n < MAX_FLASHES; i++) {
       const left = this.end[i] - time;
       if (left <= 0) continue;
       for (let c = 0; c < 4; c++) this.pos[n * 4 + c] = this.fpos[i * 4 + c];
+      if (viewProj && !this.reaches(viewProj, n)) continue;
       this.k[n] = this.peak[i] * Math.min(1, left / this.dur[i]);
       n++;
     }
     this.count = n;
+  }
+
+  // Does the reach of the light packed at n touch the view?
+  reaches(viewProj, n) {
+    for (let c = 0; c < 4; c++) this.ball[c] = this.pos[n * 4 + c];
+    return sphereInViewAt(viewProj, this.ball);
   }
 
   clear() {
