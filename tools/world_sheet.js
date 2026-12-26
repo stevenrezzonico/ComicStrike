@@ -109,7 +109,7 @@ try {
     for (let i = 0; i < 300 && !(await run('!!(globalThis.comicstrike && comicstrike.net)').catch(() => false)); i++) await sleep(100);
     await exec('sv_pausable 0');
     await sleep(2500);
-    await exec(`mat_viewportscale ${Deno.env.get('SHOT') || 2}; cl_drawhud 0; noclip`);
+    await exec(`r_dynres 0; mat_viewportscale ${Deno.env.get('SHOT') || 2}; cl_drawhud 0; noclip`);
     if (Deno.env.get('CMDS')) await exec(Deno.env.get('CMDS'));
     await run(`document.getElementById('menu').style.visibility = 'hidden'`); // (the pause menu: no mouse here)
     const parts = [];

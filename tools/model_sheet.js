@@ -86,7 +86,7 @@ try {
     await sleep(500);
     await exec('rcon bot_place all');
     await sleep(1000);
-    await exec('setang 0 255; mat_viewportscale 1; r_drawrepeat 20');
+    await exec('setang 0 255; r_dynres 0; mat_viewportscale 1; r_drawrepeat 20');
     await sleep(3000);
     await run(`document.getElementById('menu').style.visibility = 'hidden'`); // (the pause menu: no mouse here)
     await sleep(1000);
