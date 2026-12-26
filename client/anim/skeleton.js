@@ -153,7 +153,7 @@ export class Pose {
 
   // World transforms from the local ones (parents come first): of all bones, or of bone
   // `from` and what hangs from it when only it turned (a limb solve turns 14 bones a player
-  // a frame, and solving all 21 after each was over half of the animator's time).
+  // a frame, and solving all 21 after each was nearly half of the animator's time).
   solve(from = 0, to = this.skel.count) {
     const parent = this.skel.parent;
     for (let i = from; i < to; i++) {

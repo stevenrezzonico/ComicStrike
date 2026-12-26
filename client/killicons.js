@@ -74,10 +74,10 @@ export class KillIcons {
   }
 
   // Draws the icons not drawn yet, one per idle slice with room for it (a model and its
-  // icon take ~5-10 ms; a 60 fps game never leaves 15), so the first kills cost nothing.
+  // icon take ~5-15 ms), so the first kills cost nothing.
   prepare() {
     const step = (deadline) => {
-      if (deadline && deadline.timeRemaining() < 10) return (globalThis.requestIdleCallback || setTimeout)(step);
+      if (deadline && deadline.timeRemaining() < 15) return (globalThis.requestIdleCallback || setTimeout)(step);
       while (this.next < this.weapons.length && (!this.weapons[this.next] || this.urls[this.next])) this.next++;
       if (this.next >= this.weapons.length) return;
       this.url(this.next);
