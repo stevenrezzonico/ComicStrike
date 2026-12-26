@@ -5,7 +5,7 @@
 // composite() prints the whole frame to the canvas in one pass (ink lines, halftone).
 
 import {
-  WORLD_VS, WORLD_FS, WORLD_SOLID_FS, SKY_MESH_VS, SKY_FILL_VS, SKY_FS, COMPOSITE_VS, COMPOSITE_FS, INK_FS, INK_VS, INK_MASK_FS,
+  WORLD_VS, WORLD_FS, WORLD_SOLID_FS, SKY_MESH_VS, SKY_FILL_VS, SKY_FS, COMPOSITE_VS, COMPOSITE_FS, INK_FS, INK_VS, INK_CELL_FS, INK_MASK_FS, INK_REACH,
   CLOUD_PERIOD,
 } from './shaders.js';
 import { VERTEX_STRIDE } from '../mapmesh.js';
@@ -124,7 +124,8 @@ export class Renderer {
     this.comp = program(gl, COMPOSITE_VS, COMPOSITE_FS, COMPOSITE_UNIFORMS);
     this.ink = program(gl, INK_VS, INK_FS, INK_UNIFORMS);
     // (DEPTH_PACKED cannot be read between texels: there every tile is inked)
-    this.inkMask = this.gbuf.packed ? null : program(gl, COMPOSITE_VS, INK_MASK_FS, ['u_normal', 'u_depth', 'u_line', 'u_gscale']);
+    this.inkCells = this.gbuf.packed ? null : program(gl, COMPOSITE_VS, INK_CELL_FS, ['u_normal', 'u_depth']);
+    this.inkMask = this.gbuf.packed ? null : program(gl, COMPOSITE_VS, INK_MASK_FS, ['u_cells', 'u_depth', 'u_line', 'u_gscale']);
     this.perf = this.perf || {};
     this.perf.inkTiles = true;
     this.afterimage = new Afterimage(gl); // the flashbang's frozen frame
@@ -473,24 +474,32 @@ export class Renderer {
     gl.bindVertexArray(null);
   }
 
-  // Marks the G-buffer tiles where a line can be (INK_MASK_FS). Leaves the mask on unit 3.
+  // Marks the G-buffer tiles where a line can be (INK_CELL_FS, INK_MASK_FS). Leaves the mask
+  // on unit 3.
   markInkTiles(line, gscale) {
-    const gl = this.gl, g = this.gbuf, m = this.inkMask;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, g.maskFb);
-    gl.viewport(0, 0, g.maskW, g.maskH);
-    gl.useProgram(m.p);
-    gl.uniform1i(m.loc.u_normal, 1);
-    gl.uniform1i(m.loc.u_depth, 2);
-    U1[0] = line;
-    gl.uniform1fv(m.loc.u_line, U1);
-    U1[0] = gscale;
-    gl.uniform1fv(m.loc.u_gscale, U1);
+    const gl = this.gl, g = this.gbuf, c = this.inkCells, m = this.inkMask;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, g.cellFb);
+    gl.viewport(0, 0, g.cellW, g.cellH);
+    gl.useProgram(c.p);
+    gl.uniform1i(c.loc.u_normal, 1);
+    gl.uniform1i(c.loc.u_depth, 2);
     gl.bindSampler(1, g.linear);
     gl.bindSampler(2, g.linear);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindSampler(1, null);
     gl.bindSampler(2, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, g.maskFb);
+    gl.viewport(0, 0, g.maskW, g.maskH);
     gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, g.cells);
+    gl.useProgram(m.p);
+    gl.uniform1i(m.loc.u_cells, 3);
+    gl.uniform1i(m.loc.u_depth, 2);
+    U1[0] = line;
+    gl.uniform1fv(m.loc.u_line, U1);
+    U1[0] = gscale;
+    gl.uniform1fv(m.loc.u_gscale, U1);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindTexture(gl.TEXTURE_2D, g.mask);
   }
 
@@ -509,9 +518,9 @@ export class Renderer {
     this.gbuf.bindTextures();
     if (line > 0) {
       // Tiles only at the G-buffer's resolution: for r_ink_lowres's quarter of the texels the
-      // mask would cost about what it saves.
+      // mask would cost about what it saves. Nor past the line spacing the mask is good for.
       const ink = this.ink, k = ink.loc, g = this.gbuf;
-      const tiled = this.perf.inkTiles && this.inkMask !== null && !this.lowInk;
+      const tiled = this.perf.inkTiles && this.inkMask !== null && !this.lowInk && line * gscale < INK_REACH + 0.5;
       if (tiled) this.markInkTiles(line, gscale);
       g.beginInk();
       gl.useProgram(ink.p);

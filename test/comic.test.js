@@ -4,7 +4,7 @@
 // bulk of the world draws with a shader that never discards.
 import assert from 'node:assert/strict';
 import {
-  GBUFFER_SHADERS, WORLD_VS, WORLD_FS, WORLD_SOLID_FS, DECAL_FS, SHADOW_FS, COMPOSITE_FS, INK_FS, INK_MASK_FS, G_FLAGS,
+  GBUFFER_SHADERS, WORLD_VS, WORLD_FS, WORLD_SOLID_FS, DECAL_FS, SHADOW_FS, COMPOSITE_FS, INK_FS, INK_CELL_FS, INK_MASK_FS, INK_TILE, INK_CELL, INK_REACH, G_FLAGS,
   CLOUD_PERIOD,
 } from '../client/gl/shaders.js';
 import { FlashLights, MAX_FLASHES } from '../client/gl/flashes.js';
@@ -74,17 +74,21 @@ Deno.test('comic: a tile the ink skips cannot hold a line', () => {
   const spacing = /int spacing\(uint flags\) \{[^}]*\}/;
   assert.equal(INK_MASK_FS.match(spacing)[0], INK_FS.match(spacing)[0]);
   assert.match(INK_FS, /int s = spacing\(fc\);/);
-  assert.match(INK_MASK_FS, /int m = \(spacing\(uint\(f\)\) \+ 1\) \/ 2;/);
+  assert.ok(INK_MASK_FS.includes(`int s = spacing(0u), m = (s + ${INK_CELL - 1}) / ${INK_CELL};`));
+  for (const i of ['i', 'j']) assert.ok(INK_MASK_FS.includes(`${i} < ${INK_TILE / INK_CELL / 2} + m;`), 'the cells of a tile and m round it');
   // One odd texel in a fetch of four moves it by a quarter: at the largest step the mask lets
   // through, the silhouette's sum (12 such steps), an id and a crease stay under their starts.
-  const plane = +INK_MASK_FS.match(/PLANE = ([\d.]+)/)[1];
+  const plane = +INK_CELL_FS.match(/PLANE = ([\d.]+)/)[1];
   assert.ok(plane * 4 * 12 < +INK_FS.match(/eD = smoothstep\(([\d.]+)/)[1]);
-  const [normal, , , id] = INK_MASK_FS.match(/\) - n\), vec4\(([^)]*)\)/)[1].split(',').map(Number);
+  const [normal, , , id] = INK_CELL_FS.match(/hi - lo, vec4\(([^)]*)\)/)[1].split(',').map(Number);
   assert.ok(id * 4 < 1 / 255);
   assert.ok((normal * 4 * 2) ** 2 * 3 < +INK_FS.match(/eN = smoothstep\(([\d.]+)/)[1]);
-  assert.doesNotMatch(INK_MASK_FS, /continue/, 'the corners round the tile hold the diagonals');
-  // What TAA keeps no history of is inked, or its mark would be lost.
-  assert.match(INK_MASK_FS, /\(G_CHAR \| G_MOVING\)\) != 0u\) return;/);
+  // How far past a cell that holds was tried by hand on made-up G-buffers, so neither may grow
+  // without trying again (INK_CELL_FS).
+  assert.ok(plane <= 0.0007 && INK_REACH <= 16);
+  // What has flags is inked whole: a bold line reaches farther than spacing(0u), and TAA's mark
+  // of what moves would be lost.
+  assert.match(INK_CELL_FS, /\(fhi == 0\.0 \|\| sky\)/);
 });
 
 Deno.test("comic: the world shader moves only the movers' slots, without TAA's jitter", () => {
