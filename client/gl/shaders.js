@@ -955,6 +955,14 @@ float crease(vec3 c, vec4 n) { return 1.0 - dot(c, n.xyz * 2.0 - 1.0); }
 
 `;
 
+// How far INK_FS reads from a texel with those flags: the ink lines' spacing in G-buffer
+// texels, one canvas pixel more on what is drawn bold. INK_MASK_FS reaches as far (what is
+// bold it marks whole).
+const INK_SPACING = `
+int spacing(uint flags) {
+  return max(1, int((u_line + ((flags & (G_FLAT | G_VIEW)) != 0u ? 1.0 : 0.0)) * u_gscale + 0.5));
+}`;
+
 // The ink pass: the line coverage of every G-buffer texel (silhouettes, creases, object
 // boundaries, the far characters' rings) into an R8 texture at the G-buffer's resolution,
 // which the composite reads under each canvas pixel. At a lower render scale the lines
@@ -973,6 +981,7 @@ uniform float u_zoom;   // 90 / fov: distance fades follow the scope
 out vec4 o_ink;
 ${GBUFFER_CONSTS}
 ${INK_COMMON}
+${INK_SPACING}
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy * u_istep);
   gsize = textureSize(u_depth, 0);
@@ -986,7 +995,7 @@ void main() {
     ivec2 pc = p;
     DTEX Dc = Dp;
     fc = flagsOf(Dc);
-    int s = max(1, int((u_line + ((fc & (G_FLAT | G_VIEW)) != 0u ? 1.0 : 0.0)) * u_gscale + 0.5));
+    int s = spacing(fc);
     float dC = dP;
     wc = invOf(Dc);
     // Silhouettes: 2nd derivative of 1 / depth (zero on any plane), on the nearer side only:
@@ -1084,6 +1093,117 @@ void main() {
     moving = (any & G_MOVING) != 0u || dChar < 1e8 ? 1.0 : 0.0;
   }
   o_ink = vec4(edge, moving, 0.0, 1.0);
+}`;
+
+// The ink pass runs only where a line can be (Renderer.composite): two small passes mark the
+// INK_TILE x INK_TILE tiles of the G-buffer that INK_FS may not leave blank. The first, here,
+// a pixel per INK_CELL x INK_CELL cell, marks a cell unless it has one object id, one normal,
+// no flags (or is all sky) and 1 / depth on one plane, which its right and upper neighbors go
+// on. A fixed 40 fetches and no branches: one pixel a tile that looped over it all and stopped
+// at a difference waited longer for its fetches than INK_FS takes for the screen.
+//   The textures are read between texels (a LINEAR sampler), four texels a fetch, so an odd
+// texel moves its fetch by a quarter of its difference and passes at most 4 * PLANE off the
+// plane; INK_FS's sum over 1 / depth is then at most 12 times that (the sample off one way and
+// its eight neighbors the other), under the 0.05 where its line starts. That holds within a
+// cell. From one to the next the plane may also turn by a few PLANE, which adds up with the
+// line spacing: not proven, but tried on random and adversarial G-buffers up to a spacing of
+// INK_REACH texels (at a PLANE of 0.001 a few of those lost a texel of ink at 8 and more);
+// past it the ink runs over the whole screen. Odd texels whose differences cancel out within one fetch, in id, normal and depth
+// at once, could hide too (flags cannot: they are never negative). The neighbors' normals are
+// read a texel at a time, so a pattern that repeats every two texels does not pass as its own
+// average.
+//   Whatever else has flags is marked: characters, what moves (TAA's mark in INK_FS), glass,
+// and unshaded surfaces, whose lines reach a pixel farther.
+export const INK_TILE = 16, INK_CELL = 8, INK_REACH = 16;
+const quads = (f) => [0, 1, 2, 3].map((y) => [0, 1, 2, 3].map((x) => f(x, y)).join('\n')).join('\n');
+export const INK_CELL_FS = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+uniform sampler2D u_normal;
+uniform sampler2D u_depth;
+out vec4 o_mark;
+${GBUFFER_CONSTS}
+const float PLANE = 0.0007;
+void main() {
+  ivec2 t = ivec2(gl_FragCoord.xy) * ${INK_CELL};
+  ivec2 last = textureSize(u_depth, 0) - 1;
+  vec2 px = 1.0 / vec2(last + 1), o = (vec2(t) + 1.0) * px;
+  px *= 2.0;
+  // The least and the most of the normal and id, and of the flags.
+  vec4 n = texelFetch(u_normal, min(t + ivec2(${INK_CELL}, 1), last), 0), n1 = texelFetch(u_normal, min(t + ivec2(1, ${INK_CELL}), last), 0);
+  vec4 lo = min(n, n1), hi = max(n, n1);
+  vec2 d = textureLod(u_depth, o + vec2(4.0, 0.0) * px, 0.0).rg, e = textureLod(u_depth, o + vec2(0.0, 4.0) * px, 0.0).rg;
+  float flo = min(d.g, e.g), fhi = max(d.g, e.g);
+  // The neighbors' corners toward this cell and one farther each: their planes are this one's.
+  vec3 right = vec3(d.r, textureLod(u_depth, o + vec2(7.0, 0.0) * px, 0.0).r, textureLod(u_depth, o + vec2(4.0, 3.0) * px, 0.0).r);
+  vec3 up = vec3(e.r, textureLod(u_depth, o + vec2(0.0, 7.0) * px, 0.0).r, textureLod(u_depth, o + vec2(3.0, 4.0) * px, 0.0).r);
+  mat4 w; // 1 / depth, a column a row of the cell
+${quads((x, y) => `  n = textureLod(u_normal, o + vec2(${x}.0, ${y}.0) * px, 0.0);
+  lo = min(lo, n);
+  hi = max(hi, n);
+  d = textureLod(u_depth, o + vec2(${x}.0, ${y}.0) * px, 0.0).rg;
+  w[${y}][${x}] = d.r;
+  flo = min(flo, d.g);
+  fhi = max(fhi, d.g);`)}
+  // The plane through the cell's middle, by its corner fetches.
+  float a = w[0][0], b = w[0][3], c = w[3][0], f = w[3][3];
+  vec2 g = vec2(b - a + f - c, c - a + f - b) / 6.0;
+  float m = (a + b + c + f) * 0.25 - 1.5 * (g.x + g.y);
+  vec4 row = m + g.x * vec4(0.0, 1.0, 2.0, 3.0);
+  vec4 off = max(max(abs(w[0] - row), abs(w[1] - row - g.y)), max(abs(w[2] - row - 2.0 * g.y), abs(w[3] - row - 3.0 * g.y)));
+  vec3 off2 = max(abs(right - m - g.x * vec3(4.0, 7.0, 4.0) - g.y * vec3(0.0, 0.0, 3.0)), abs(up - m - g.y * vec3(4.0, 7.0, 4.0) - g.x * vec3(0.0, 0.0, 3.0)));
+  // (half: the plane's own rounding grows with the distance)
+  float most = max(max(max(off.x, off.y), max(off.z, off.w)), 0.5 * max(off2.x, max(off2.y, off2.z)));
+  float least = min(min(a, b), min(c, f));
+  bool sky = flo > 1.99 && fhi < 2.01 && max(max(a, b), max(c, f)) < 1.01 * DEPTH_NEAR / DEPTH_FAR;
+  bool plain = all(lessThan(hi - lo, vec4(0.003, 0.003, 0.003, 0.0005))) && (fhi == 0.0 || sky) && most <= PLANE * least;
+  o_mark = vec4(plain ? 0.0 : 1.0);
+}`;
+
+// The second: a tile is marked if any cell it or its line spacing beyond each side touches is
+// (four cells a fetch), or if INK_FS's reads clamp at the screen's edge there.
+export const INK_MASK_FS = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+uniform sampler2D u_cells; // LINEAR
+uniform sampler2D u_depth;
+uniform float u_line;   // as INK_FS's
+uniform float u_gscale;
+out vec4 o_mark;
+${GBUFFER_CONSTS}
+${INK_SPACING}
+void main() {
+  ivec2 t = ivec2(gl_FragCoord.xy) * ${INK_TILE};
+  int s = spacing(0u), m = (s + ${INK_CELL - 1}) / ${INK_CELL};
+  vec2 o = vec2(t / ${INK_CELL} - m + 1), px = 1.0 / vec2(textureSize(u_cells, 0));
+  float hit = 0.0;
+  for (int j = 0; j < ${INK_TILE / INK_CELL / 2} + m; j++) {
+    for (int i = 0; i < ${INK_TILE / INK_CELL / 2} + m; i++) hit += textureLod(u_cells, (o + 2.0 * vec2(i, j)) * px, 0.0).r;
+  }
+  bool edge = any(lessThan(t, ivec2(s))) || any(greaterThan(t + ${INK_TILE} + s, textureSize(u_depth, 0)));
+  o_mark = vec4(hit > 0.0 || edge ? 1.0 : 0.0);
+}`;
+
+// The ink pass's vertices: the marked tiles as two triangles each (six vertices a tile, in
+// rows), the others clipped away; u_tiled 0: one fullscreen triangle.
+export const INK_VS = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+uniform sampler2D u_mask;
+uniform sampler2D u_depth;
+uniform int u_tiled;
+void main() {
+  vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+  if (u_tiled != 0) {
+    int i = gl_VertexID / 6, k = gl_VertexID % 6, w = textureSize(u_mask, 0).x;
+    ivec2 t = ivec2(i % w, i / w);
+    ivec2 c = ivec2(k == 1 || k == 2 || k == 4, k == 2 || k == 4 || k == 5);
+    p = texelFetch(u_mask, t, 0).r > 0.5 ? vec2((t + c) * ${INK_TILE}) / vec2(textureSize(u_depth, 0)) : vec2(-1.0);
+  }
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
 export const COMPOSITE_FS = `#version 300 es

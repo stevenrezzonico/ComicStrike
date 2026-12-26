@@ -5,7 +5,7 @@
 // composite() prints the whole frame to the canvas in one pass (ink lines, halftone).
 
 import {
-  WORLD_VS, WORLD_FS, WORLD_SOLID_FS, SKY_MESH_VS, SKY_FILL_VS, SKY_FS, COMPOSITE_VS, COMPOSITE_FS, INK_FS,
+  WORLD_VS, WORLD_FS, WORLD_SOLID_FS, SKY_MESH_VS, SKY_FILL_VS, SKY_FS, COMPOSITE_VS, COMPOSITE_FS, INK_FS, INK_VS, INK_CELL_FS, INK_MASK_FS, INK_REACH,
   CLOUD_PERIOD,
 } from './shaders.js';
 import { VERTEX_STRIDE } from '../mapmesh.js';
@@ -38,7 +38,8 @@ const U1 = new Float32Array(1), U2 = new Float32Array(2), U3 = new Float32Array(
 const COMPOSITE_UNIFORMS = ['u_albedo', 'u_depth', 'u_ink', 'u_res', 'u_gscale', 'u_line', 'u_dot', 'u_zoom',
   'u_bands', 'u_lift', 'u_style', 'u_calm', 'u_soft', 'u_dead', 'u_fog', 'u_sight', 'u_inkaa', 'u_inklow', 'u_mapfog',
   'u_blast', 'u_blastR', 'u_blastK', 'u_invViewProj', 'u_eye'];
-const INK_UNIFORMS = ['u_normal', 'u_depth', 'u_line', 'u_gscale', 'u_istep', 'u_zoom'];
+const NO_INK = new Float32Array(4);
+const INK_UNIFORMS = ['u_tiled', 'u_mask', 'u_normal', 'u_depth', 'u_line', 'u_gscale', 'u_istep', 'u_zoom'];
 // The media the camera can be in (COMPOSITE_FS u_fog, u_sight): a tone, an e-fold in
 // units, the share of it over the first-person view. Water's tone is the map's own.
 const VIEW_TINT = 0.25; // a liquid over the first-person view
@@ -121,7 +122,12 @@ export class Renderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
     this.comp = program(gl, COMPOSITE_VS, COMPOSITE_FS, COMPOSITE_UNIFORMS);
-    this.inkFull = program(gl, COMPOSITE_VS, INK_FS, INK_UNIFORMS);
+    this.ink = program(gl, INK_VS, INK_FS, INK_UNIFORMS);
+    // (DEPTH_PACKED cannot be read between texels: there every tile is inked)
+    this.inkCells = this.gbuf.packed ? null : program(gl, COMPOSITE_VS, INK_CELL_FS, ['u_normal', 'u_depth']);
+    this.inkMask = this.gbuf.packed ? null : program(gl, COMPOSITE_VS, INK_MASK_FS, ['u_cells', 'u_depth', 'u_line', 'u_gscale']);
+    this.perf = this.perf || {};
+    this.perf.inkTiles = true;
     this.afterimage = new Afterimage(gl); // the flashbang's frozen frame
     // Anti-aliasing besides supersampling (style.aa, r_inkaa). With TAA the world (and the
     // decals on it, overlays marked `jittered`) is drawn `jitter` (normalized device
@@ -468,6 +474,35 @@ export class Renderer {
     gl.bindVertexArray(null);
   }
 
+  // Marks the G-buffer tiles where a line can be (INK_CELL_FS, INK_MASK_FS). Leaves the mask
+  // on unit 3.
+  markInkTiles(line, gscale) {
+    const gl = this.gl, g = this.gbuf, c = this.inkCells, m = this.inkMask;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, g.cellFb);
+    gl.viewport(0, 0, g.cellW, g.cellH);
+    gl.useProgram(c.p);
+    gl.uniform1i(c.loc.u_normal, 1);
+    gl.uniform1i(c.loc.u_depth, 2);
+    gl.bindSampler(1, g.linear);
+    gl.bindSampler(2, g.linear);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindSampler(1, null);
+    gl.bindSampler(2, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, g.maskFb);
+    gl.viewport(0, 0, g.maskW, g.maskH);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, g.cells);
+    gl.useProgram(m.p);
+    gl.uniform1i(m.loc.u_cells, 3);
+    gl.uniform1i(m.loc.u_depth, 2);
+    U1[0] = line;
+    gl.uniform1fv(m.loc.u_line, U1);
+    U1[0] = gscale;
+    gl.uniform1fv(m.loc.u_gscale, U1);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindTexture(gl.TEXTURE_2D, g.mask);
+  }
+
   // Prints the G-buffer to the canvas: the ink pass at the G-buffer's resolution (INK_FS,
   // skipped with no lines or r_comic 0), then the composite over the canvas. Leaves the
   // canvas bound (crosshair after it).
@@ -482,9 +517,15 @@ export class Renderer {
     gl.bindVertexArray(this.emptyVao);
     this.gbuf.bindTextures();
     if (line > 0) {
-      const ink = this.inkFull, k = ink.loc;
-      this.gbuf.beginInk();
+      // Tiles only at the G-buffer's resolution: for r_ink_lowres's quarter of the texels the
+      // mask would cost about what it saves. Nor past the line spacing the mask is good for.
+      const ink = this.ink, k = ink.loc, g = this.gbuf;
+      const tiled = this.perf.inkTiles && this.inkMask !== null && !this.lowInk && line * gscale < INK_REACH + 0.5;
+      if (tiled) this.markInkTiles(line, gscale);
+      g.beginInk();
       gl.useProgram(ink.p);
+      gl.uniform1i(k.u_tiled, tiled ? 1 : 0);
+      gl.uniform1i(k.u_mask, tiled ? 3 : 1); // (unit 3 else holds the ink target itself)
       gl.uniform1i(k.u_normal, 1);
       gl.uniform1i(k.u_depth, 2);
       U1[0] = line;
@@ -495,7 +536,11 @@ export class Renderer {
       gl.uniform1fv(k.u_istep, U1);
       U1[0] = this.zoom;
       gl.uniform1fv(k.u_zoom, U1);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if (tiled) {
+        gl.clearBufferfv(gl.COLOR, 0, NO_INK);
+        gl.drawArrays(gl.TRIANGLES, 0, g.maskW * g.maskH * 6);
+        gl.bindTexture(gl.TEXTURE_2D, g.ink); // unit 3 again, for the anti-aliasing passes
+      } else gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
     this.timer.mark(PASS.AA);
     const plates = this.aa.run(st.aa, this.gbuf, line > 0);
