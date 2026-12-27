@@ -615,8 +615,9 @@ void main() {
     o_color = vec4(r > edge * 0.68 ? vec3(0.38, 0.29, 0.2) : vec3(0.22, 0.17, 0.13), 1.0);
     return;
   }
-  float spike = pow(abs(sin(a * 3.0 + v_uvs.z * 40.0)), 6.0);
-  if (r > 0.38 + 0.55 * spike) discard;
+  // A solid hole with a few cracks of uneven length (even thin ones read as an asterisk).
+  float spike = pow(abs(sin(a * 2.5 + v_uvs.z * 40.0)), 8.0) * (0.55 + 0.45 * sin(a + v_uvs.z * 90.0));
+  if (r > 0.5 + 0.5 * spike) discard;
   o_color = vec4(0.09, 0.075, 0.06, 1.0);
 }`;
 
