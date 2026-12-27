@@ -224,7 +224,7 @@ export class Blasts extends EffectDraws {
         const frame = Math.floor(t / FRAME_TIME) % FRAMES;
         for (let l = 0; l < LAYERS.length; l++) {
           const L = LAYERS[l], sc = R * L.r * pop * (1 - smooth(L.shrink * stretch, fireLife, t));
-          if (sc < R * 0.08) continue;
+          if (sc < R * 0.15) continue; // (smaller, a red speck)
           const m = this.model[this.n];
           // Columns: x along the turned right axis, y away from the camera (keeps the
           // winding), z along the turned up axis; lifted toward the camera per layer.
@@ -277,7 +277,7 @@ export class Blasts extends EffectDraws {
           P[3] -= over;
         }
         // Facing the camera like the fire, each turned its own way and slowly rolling.
-        const a = this.turn[q] + (i & 1 ? 0.35 : -0.35) * t, c = Math.cos(a) * P[0], s = Math.sin(a) * P[0], d = P[0];
+        const a = this.turn[q] + (0.7 * (i & 1) - 0.35) * t, c = Math.cos(a) * P[0], s = Math.sin(a) * P[0], d = P[0];
         const m = this.model[this.n];
         m[0] = rx * c + ux * s; m[1] = ry * c + uy * s; m[2] = rz * c + uz * s; m[3] = 0;
         m[4] = -bx * d; m[5] = -by * d; m[6] = -(bz + 0.25) * d; m[7] = 0; // (leaning up: shade under it only)
