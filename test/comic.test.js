@@ -14,7 +14,7 @@ import { fullLight, cloudNoise } from '../client/gl/renderer.js';
 import { buildMapMesh, VERTEX_STRIDE, Atlas, ATLAS_MAX_H } from '../client/mapmesh.js';
 import { parseBSP } from '../shared/bsp.js';
 import { box } from '../shared/bspwriter.js';
-import { yard } from './harness.js';
+import { yard, W } from './harness.js';
 import { MAT, FLAG_ALPHATEST } from '../shared/materials.js';
 
 const outputs = (src) => [...new Set([...src.matchAll(/layout\(location ?= ?(\d)\) out vec[24]/g)].map((m) => +m[1]))].sort();
@@ -304,4 +304,17 @@ Deno.test('comic: glass takes its depth first, with the vertices and dots its co
     map.brushEntity({ classname: 'func_wall', rendermode: '2', renderamt: `${a}` }, [box(-64, i * 32, 0, 64, i * 32 + 8, 96, 'glass_med')]))));
   assert.ok(mesh([90, 90]).transAlike);
   assert.ok(!mesh([70, 90]).transAlike);
+});
+
+Deno.test('comic: planes print apart: floors and walls across y lightest, across x darker, ceilings darkest', () => {
+  const mesh = buildMapMesh(yard((map) => map.world.push(box(-64, -64, 128, 64, 64, 160, W))));
+  const n = new Int8Array(mesh.vertices), c = new Uint8Array(mesh.vertices), red = {};
+  for (let v = 0; v < mesh.numVerts; v++) {
+    const b = v * VERTEX_STRIDE;
+    // (the box's own faces, all of one texture; the sky's have no normal)
+    if (Math.abs(new Float32Array(mesh.vertices, b, 1)[0]) === 64) red[[n[b + 28], n[b + 29], n[b + 30]]] = c[b + 32];
+  }
+  assert.equal(red['0,0,127'], red['0,127,0']);
+  assert.equal(red['127,0,0'], red['-127,0,0']);
+  assert.ok(red['0,0,127'] > red['127,0,0'] && red['127,0,0'] > red['0,0,-127'], JSON.stringify(red));
 });
