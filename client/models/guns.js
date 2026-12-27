@@ -8,22 +8,23 @@
 // magazine, so reloads can drop it) and GUN_BOLT (slide, bolt, pump). Each model also
 // reports the points hands and effects need (see buildGun).
 
-import { MeshBuilder, FINISH, finish, shade } from '../gl/meshkit.js';
+import { MeshBuilder, FINISH, MESH_STRIDE, finish, shade } from '../gl/meshkit.js';
 import { WEAPONS } from '../../shared/weapons.js';
 
 export const GUN_ROOT = 0;
 export const GUN_MAG = 1;
 export const GUN_BOLT = 2;
 
-// Finishes (other colors print as polymer).
-const BLACK = finish([0.1, 0.1, 0.11], FINISH.METAL);
-const DARK = finish([0.18, 0.18, 0.19], FINISH.METAL); // gunmetal
+// Finishes (other colors print as polymer). The blacks are a comic's, dark blue-greys well over the ink: at 0.1-0.18 the
+// ink lines, the shade tone and the paint were one black, and a dark gun had no parts.
+const BLACK = finish([0.174, 0.18, 0.205], FINISH.METAL);
+const DARK = finish([0.275, 0.29, 0.325], FINISH.METAL); // gunmetal
 const STEEL = finish([0.55, 0.57, 0.6], FINISH.METAL);
 const SILVER = finish([0.72, 0.73, 0.75], FINISH.METAL);
 const WOOD = finish([0.5, 0.28, 0.13], FINISH.WOOD);
 const WOOD_DARK = finish([0.34, 0.19, 0.1], FINISH.WOOD);
-const POLY = [0.15, 0.15, 0.15]; // black polymer
-const OLIVE = [0.33, 0.37, 0.25]; // AWP / AUG green
+const POLY = [0.224, 0.225, 0.235]; // black polymer
+const OLIVE = [0.334, 0.374, 0.25]; // AWP / AUG green
 const SAND = [0.55, 0.49, 0.36];
 const BEVEL = 0.12; // edge rounding of boxes and outlines (in)
 const SEG = 12; // sides of round parts
@@ -36,7 +37,7 @@ const LED_GLOW = [1, 0.22, 0.12], LED_CORE = [1, 0.86, 0.55];
 const PISTOL_SUPPORT = [-0.65, 1.35, -1.95];
 const PISTOL_GRASP = [1.35, 1.5];
 const LENS = finish([0.42, 0.6, 0.74], FINISH.METAL); // scope glass
-const CAN = finish([0.3, 0.31, 0.33], FINISH.METAL); // silencers: lighter than the black slides and receivers
+const CAN = finish([0.42, 0.44, 0.47], FINISH.METAL); // silencers: lighter than the black slides and receivers
 const STANAG = finish([0.36, 0.36, 0.37], FINISH.METAL); // aluminium AR magazines
 const STANAG_LIGHT = finish([0.55, 0.55, 0.54], FINISH.METAL);
 
@@ -575,10 +576,10 @@ const GUNS = {
   m4a1_silencer: { long: { ar: true, receiver: [-2.8, 7.5], height: 2.7, width: 1.3, barrel: 11.5, silencer: 7.5, silencerR: 0.62, handguard: [7, 2.5], hg: 'round', mag: { x: 5.4, len: 5.6, depth: 2.1, curve: 0.06, color: STANAG_LIGHT }, stock: 'collapsible', stockLen: 9, stockH: 2.8, carry: [-1.6, 5.4] } },
   sg556: { long: { receiver: [-2.5, 8], height: 2.8, barrel: 10, brake: 1.4, handguard: [6.5, 2.6], mag: { x: 6, len: 6.5, depth: 1.6, curve: 0.2, color: [0.32, 0.3, 0.2] }, stock: 'skeleton', stockLen: 9.5, scope: [3, 7, 0.65] } },
   aug: { long: { receiver: [-10, 8], height: 2.8, width: 1.8, barrel: 8, brake: 1, metal: OLIVE, furniture: OLIVE, mag: { x: -2.5, len: 6, depth: 1.8, curve: 0.15, color: [0.72, 0.6, 0.45] }, scope: [2, 5, 0.6], scopeColor: BLACK, rail: true, foregrip: 6.5, handGuard: 4.6 } },
-  ssg08: { long: { receiver: [-2, 9], height: 2.2, width: 1.3, barrel: 16, barrelR: 0.32, metal: DARK, furniture: [0.22, 0.24, 0.26], handguard: [8, 2, 1.4], mag: { x: 4, len: 3.5, depth: 2 }, stock: 'solid', stockLen: 12, stockDrop: 1.5, scope: [3, 11, 0.7], boltHandle: 0.5 } },
-  awp: { long: { receiver: [-2, 10], height: 2.3, width: 1.5, barrel: 18, barrelR: 0.45, brake: 2.4, metal: DARK, furniture: OLIVE, handguard: [12, 1.9, 1.8], hg: 'forend', mag: { x: 5, len: 3.4, depth: 2.4 }, stock: 'thumbhole', stockLen: 13, stockDrop: 0.4, scope: [3.5, 13, 0.9], boltHandle: 0, gripLen: 3.8, gripColor: OLIVE } },
-  g3sg1: { long: { receiver: [-3, 9], height: 2.8, barrel: 13, brake: 1.5, metal: DARK, furniture: BLACK, handguard: [8, 2.4], mag: { x: 6, len: 6, depth: 1.8, curve: 0.08 }, stock: 'solid', stockLen: 11, stockDrop: 1, scope: [3, 10, 0.75], bipod: 18 } },
-  scar20: { long: { receiver: [-3, 9], height: 2.8, barrel: 12, brake: 1.5, metal: [0.24, 0.24, 0.23], furniture: SAND, handguard: [8, 2.6], handguardColor: SAND, mag: { x: 6, len: 5.5, depth: 1.8 }, stock: 'solid', stockColor: SAND, stockLen: 10, stockDrop: 0.8, scope: [3, 10, 0.75], rail: true } },
+  ssg08: { long: { receiver: [-2, 9], height: 2.2, width: 1.3, barrel: 16, barrelR: 0.32, metal: DARK, furniture: [0.22, 0.24, 0.26], handguard: [8, 2, 1.4], mag: { x: 4, len: 3.5, depth: 2 }, stock: 'solid', stockLen: 12, stockDrop: 1.5, scope: [4, 9.5, 0.62], boltHandle: 0.5 } },
+  awp: { long: { receiver: [-2, 10], height: 2.3, width: 1.5, barrel: 18, barrelR: 0.45, brake: 2.4, metal: DARK, furniture: OLIVE, handguard: [12, 1.9, 1.8], hg: 'forend', mag: { x: 5, len: 3.4, depth: 2.4 }, stock: 'thumbhole', stockLen: 13, stockDrop: 0.4, scope: [4.5, 10.5, 0.75], boltHandle: 0, gripLen: 3.8, gripColor: OLIVE } },
+  g3sg1: { long: { receiver: [-3, 9], height: 2.8, barrel: 13, brake: 1.5, metal: DARK, furniture: BLACK, handguard: [8, 2.4], mag: { x: 6, len: 6, depth: 1.8, curve: 0.08 }, stock: 'solid', stockLen: 11, stockDrop: 1, scope: [4, 8.5, 0.65], bipod: 18 } },
+  scar20: { long: { receiver: [-3, 9], height: 2.8, barrel: 12, brake: 1.5, metal: [0.24, 0.24, 0.23], furniture: SAND, handguard: [8, 2.6], handguardColor: SAND, mag: { x: 6, len: 5.5, depth: 1.8 }, stock: 'solid', stockColor: SAND, stockLen: 10, stockDrop: 0.8, scope: [4, 8.5, 0.65], rail: true } },
   // Shotguns.
   nova: { long: { receiver: [-2, 6.5], height: 2.4, barrel: 15, barrelR: 0.45, tubeMag: 12, pump: 6, mag: null, stock: 'solid', stockLen: 11, stockDrop: 2, furniture: POLY, support: [11, 0, -0.4], grasp: [0.96, 1.07, 0, 0.75] } },
   xm1014: { long: { receiver: [-2, 7], height: 2.4, barrel: 14, barrelR: 0.45, tubeMag: 13, handguard: [5, 1.6], mag: null, stock: 'tube', stockLen: 10, rail: true } },
@@ -616,7 +617,7 @@ function buildTaser(b) {
 }
 
 function buildKnife(b) {
-  b.color(BLACK).box(4.4, 1, 1.2, 0.6, 0, 0); // handle
+  tube(b, -1.6, 2.8, 0.58, 0, POLY, 10); // handle (round: a flat one took white shine bars)
   b.color(DARK).box(0.5, 1.2, 1.9, 3, 0, 0.1); // guard
   b.color(STEEL).extrude([[3.3, 0.55], [9.5, 0.55], [11.4, 0.1], [10.2, -0.55], [3.3, -0.55]], 0.25); // blade
   return { muzzle: [11.4, 0, 0], support: null }; // one-handed
@@ -679,6 +680,41 @@ export function buildDefuser() {
   return b.build();
 }
 
+// Dark parts painted lighter where they face straight up, as a comic artist lights a black gun. The lighter color
+// keeps the part's ink id (SKINNED_VS: 7 r + 13 g + 29 b, modulo 127), or the print would draw a line along every edge.
+const TOP_LIGHT = 1.45, TOP_BELOW = 115; // (of 255: lighter parts read without it)
+const inkSum = (r, g, b) => 7 * r + 13 * g + 29 * b;
+export function lightTops(built) {
+  const unlit = built.data.slice(0), u8 = new Uint8Array(built.data), i8 = new Int8Array(built.data), tops = new Map();
+  for (let v = 0; v < built.count; v++) {
+    const o = v * MESH_STRIDE + 16, r = u8[o], g = u8[o + 1], b = u8[o + 2];
+    if (i8[o - 2] < 126 || Math.max(r, g, b) > TOP_BELOW || u8[o + 3] === FINISH.WOOD) continue;
+    const key = r << 16 | g << 8 | b;
+    let top = tops.get(key);
+    if (top === undefined) tops.set(key, (top = topColor(r, g, b)));
+    u8[o] = top >> 16, u8[o + 1] = top >> 8 & 255, u8[o + 2] = top & 255;
+  }
+  return { ...built, unlit }; // (unlit: what a look is painted over, looks.js)
+}
+
+// The color nearest to (r, g, b) * TOP_LIGHT with the same ink id, packed.
+function topColor(r, g, b) {
+  const id = inkSum(r, g, b) % 127, R = Math.round(r * TOP_LIGHT), G = Math.round(g * TOP_LIGHT), B = Math.round(b * TOP_LIGHT);
+  let best = Infinity, top = 0;
+  for (let x = -6; x <= 6; x++) {
+    for (let y = -6; y <= 6; y++) {
+      for (let z = -6; z <= 6; z++) {
+        const d = x * x + y * y + z * z;
+        if (d < best && R + x >= 0 && G + y >= 0 && B + z >= 0 && inkSum(R + x, G + y, B + z) % 127 === id) {
+          best = d;
+          top = (R + x) << 16 | (G + y) << 8 | (B + z);
+        }
+      }
+    }
+  }
+  return top;
+}
+
 // Builds the model of weapon `name` (shared/weapons.js names; opts.noSilencer: the
 // M4A1-S / USP-S with their silencer off): { mesh, muzzle, support, grasp, bodyR,
 // mag, magDir, bolt, pump, port, cylinder }, points in the gun frame: the muzzle; the off
@@ -727,7 +763,7 @@ export function buildGun(name, opts = {}) {
     }
   }
   return {
-    mesh: b.build(), muzzle: pts.muzzle, support: pts.support, grasp: pts.grasp || null, gripR: pts.gripR || 0,
+    mesh: lightTops(b.build()), muzzle: pts.muzzle, support: pts.support, grasp: pts.grasp || null, gripR: pts.gripR || 0,
     bodyR: pts.bodyR || 0,
     mag: pts.mag || null, magDir: pts.magDir || null,
     bolt: pts.bolt || null, pump: !!pts.pump, port: pts.port || null, cylinder: pts.cylinder || null,

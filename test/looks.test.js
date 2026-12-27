@@ -89,3 +89,9 @@ Deno.test('looks: the finish and the fade coordinate survive the upload\'s verte
   for (let i = 1; i < order.length; i++) assert.ok(ts[order[i]] >= ts[order[i - 1]]);
   assert.ok(Math.max(...ts) > 200 && Math.min(...ts) < 60);
 });
+
+Deno.test('looks: a lit top takes the paint of its part, not one of its own', () => {
+  const built = buildGun('deagle').mesh;
+  assert.notDeepEqual(new Uint8Array(built.data), new Uint8Array(built.unlit), 'the Deagle has lit tops');
+  assert.deepEqual(new Uint8Array(paintMesh(built, 'fade').data), new Uint8Array(paintMesh({ ...built, data: built.unlit, unlit: null }, 'fade').data));
+});

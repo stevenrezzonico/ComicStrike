@@ -22,8 +22,11 @@ const bind = (name) => {
   return [A.bind[i * 3], A.bind[i * 3 + 1], A.bind[i * 3 + 2]];
 };
 
-// The grey trim of the CT's black gloves (the knuckle pad, the wrist strap): black on a black gun, the hand had no shape.
-const TRIM = [0.3, 0.32, 0.36];
+// The first-person gloves where the look's are near black (players.js): that black on a black gun was one blob with no
+// fingers in it. The CT's mid grey with a dark trim (the knuckle pad, the wrist strap), the T's brown leather.
+const GLOVES = { CT: [0.37, 0.365, 0.38], T: [0.36, 0.25, 0.17] };
+const TRIM = [0.2, 0.2, 0.215];
+const glovesOf = (team, L) => (Math.max(...L.gloves) < 0.2 ? GLOVES[team] : L.gloves);
 
 // Skinning along the arm: stops [[x, bone], ...] in increasing order; a corner blends
 // linearly between the two stops around it (a mirrored half remaps both bones).
@@ -47,7 +50,7 @@ function along(stops) {
 // The sleeve is two zones a 255th of a color apart, its upper and lower halves: their borders are the
 // seams along the arm (the ink draws a line where two ink ids meet, client/models/players.js).
 export function buildArms(team, variant = 0) {
-  const L = lookOf(team, variant), ct = team === 'CT';
+  const L = lookOf(team, variant), ct = team === 'CT', gloves = glovesOf(team, L);
   const b = new MeshBuilder().bevel(0.3);
   b.mirror((m) => {
     // The right arm (y < 0); the mirror makes the left.
@@ -73,10 +76,10 @@ export function buildArms(team, variant = 0) {
         .scale(s, 0.12, 0.12).sphere(1, 6, 3).pop();
     }
     // The glove's cuff over the wrist, onto the heel of the hand (the palm is 1.15 thick and 3 tall there).
-    m.skin(along([[hx - 1.2, 'arm_lower_R'], [hx + 0.5, 'hand_R']])).color(L.gloves)
+    m.skin(along([[hx - 1.2, 'arm_lower_R'], [hx + 0.5, 'hand_R']])).color(gloves)
       .sweep([at(hx - 3.1, 1.74, 1.8), at(hx - 1.5, 1.6, 1.72), at(hx - 0.6, 0.92, 1.56, 2.4), at(hx + 0.4, 0.55, 1.36, 3)], 8, [0, 0, 1], 'flat');
     // (the glove's wrist strap, pulled across the back of the wrist)
-    m.skin(null).bone(A.bone('arm_lower_R')).color(ct ? TRIM : shade(L.gloves, 1.45))
+    m.skin(null).bone(A.bone('arm_lower_R')).color(ct ? TRIM : shade(gloves, 0.6))
       .sweep([at(hx - 2.75, 1.78, 1.84), at(hx - 2.0, 1.72, 1.8)], 10, [0, 0, 1], 'flat');
   }, 1, A.mirror);
   return b.build();
@@ -88,32 +91,32 @@ export function buildArms(team, variant = 0) {
 export const handKey = (s, curl) => `${s} ${curl.cy.toFixed(2)} ${curl.r.toFixed(2)}`;
 
 export function buildHand(team, curl = GRIP_CURL, left = false, variant = 0) {
-  const L = lookOf(team, variant);
+  const L = lookOf(team, variant), gloves = glovesOf(team, L);
   const skin = finish(L.skin || SKIN, FINISH.SKIN);
-  const fingers = team === 'T' ? skin : L.gloves;
+  const fingers = team === 'T' ? skin : gloves;
   const b = new MeshBuilder().bevel(0.3);
   if (left) {
     b.scale(1, -1, 1);
     b.boneMap = A.mirror;
   }
   const [hx, sy, sz] = bind('hand_R');
-  b.color(L.gloves).bone(A.bone('hand_R')).push().translate(hx, sy, sz);
+  b.color(gloves).bone(A.bone('hand_R')).push().translate(hx, sy, sz);
   // Palm toward +y: the back of the hand widening from the wrist to the knuckles, within the
   // rounded box it was (a ball of the thumb on the palm's side went into grenades and bullpups).
   b.sweep([{ at: [0.15, -0.05, -0.05], a: 1.3, b: 0.56, n: 3 }, { at: [1.7, -0.05, -0.05], a: 1.46, b: 0.58, n: 3 },
     { at: [3.05, -0.05, -0.05], a: 1.5, b: 0.52, n: 3 }], 8, [0, 1, 0]);
-  if (team === 'T') b.color(shade(L.gloves, 1.45)).rbox(0.7, 1.25, 3.1, 0.25, 0.7, -0.05, -0.05, 1); // strap
+  if (team === 'T') b.color(shade(gloves, 0.6)).rbox(0.7, 1.25, 3.1, 0.25, 0.7, -0.05, -0.05, 1); // strap
   else b.color(TRIM).rbox(1.6, 0.4, 2.2, 0.18, 2.3, -0.62, -0.05, 1); // knuckle pad
   const j = fingerJoints(curl);
   j.fingers.forEach((p, i) => {
     const r = j.radius[i];
-    b.color(L.gloves);
+    b.color(gloves);
     segment(b, p[0], p[1], r);
     b.color(fingers);
     segment(b, p[1], p[2], r * 0.95);
     segment(b, p[2], p[3], r * 0.88, 2);
   });
-  b.color(L.gloves);
+  b.color(gloves);
   segment(b, j.thumb[0], j.thumb[1], 0.42);
   b.color(fingers);
   segment(b, j.thumb[1], j.thumb[2], 0.37, 2);

@@ -216,3 +216,17 @@ Deno.test('first-person: the inspect turns the gun to show both sides, the hand 
   va2.update(WEAPON_ID.hegrenade, ws2, 11, p2);
   assert.ok(va2.inspectStart < 0);
 });
+
+Deno.test('first-person: the gun sags in the one hand while the magazine is out, and is back where it was by the end', () => {
+  for (const name of ['ak47', 'usp_silencer', 'awp']) {
+    const id = WEAPON_ID[name], w = WEAPONS[id], pts = points(name), va = new ViewAnimator();
+    const at = (r) => {
+      const ws = state(name);
+      if (r < 1) ws.f[WS_RELOAD_END] = 10 + (1 - r) * w.reloadTime;
+      return Array.from(va.update(id, ws, 10, pts).gun);
+    };
+    const held = at(0.16), out = at(0.46), rest = at(1);
+    assert.ok(out[14] < held[14] - 0.5, `${name}: ${out[14]} against ${held[14]}`);
+    at(0.999).forEach((x, i) => assert.ok(Math.abs(x - rest[i]) < 0.01, `${name}: back at rest`));
+  }
+});
