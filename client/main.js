@@ -301,6 +301,7 @@ function muzzleLight(x, y, z, quiet) {
 }
 scape.onShot = (x, y, z, quiet, id, shots, weapon) => {
   muzzleLight(x, y, z, quiet);
+  if (!quiet && models.visible[id]) blasts.fire(models.gunOf[id], guns.muzzle[weapon]); // (hidden: the one we see through)
   const r = id * E_FIELDS;
   gunShot(x, y, z, dequantizePitch(interp[r + E_PITCH]), dequantizeYaw(interp[r + E_YAW]), quiet, shots, WEAPONS[weapon],
     NaN, 0, 0);
