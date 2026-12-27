@@ -99,6 +99,11 @@ Deno.test('player models: the trousers and the sleeves are painted in zones on t
         for (const k of n.keys) assert.ok(k === z || idOf(k) !== idOf(z), `${team} look ${variant} mesh ${level}: the colors ${z} and ${k} share an ink id`);
       }
     }
+    // (the CT's parts lie close in color: no two of them share an id, with the helmet or the cap)
+    if (team === 'CT') for (const helmet of [false, true]) {
+      const { keys } = counts(buildPlayer(team, helmet, LOD_NEAR, variant));
+      assert.equal(new Set(keys.map(idOf)).size, keys.length, `CT look ${variant}: every part its own ink id`);
+    }
     const far = counts(buildPlayer(team, false, LOD_FAR, variant));
     for (const c of [...ZONE_STEPS.pants.map((d) => step(pants, d)), ...ZONE_STEPS.jacket.map((d) => step(jacket, d))]) assert.equal(far(c), 0, `${team}: no zones on the far mesh`);
   }
@@ -600,6 +605,24 @@ Deno.test('player animation: a run lands heel first and pushes off from the ball
   assert.ok(wide < 4, `planted feet ${wide.toFixed(1)} from the line`);
 });
 
+Deno.test('player animation: a jump raises one knee and points the toes; the landing puts the feet down at once and gives at the knees', () => {
+  const a = run(new PlayerAnimator(), 64, () => [0, 0, 0], { hold: HOLD_RIFLE }), hips = bone(a, 'pelvis')[2], floor = bone(a, 'ankle_L')[2];
+  run(a, 48, () => [0, 0, 0], { hold: HOLD_RIFLE, ground: false });
+  assert.ok(bone(a, 'leg_lower_L')[2] > bone(a, 'leg_lower_R')[2] + 5, 'the left knee up');
+  assert.ok(bone(a, 'ankle_L')[0] > bone(a, 'ankle_R')[0] + 10, 'the right leg trails');
+  let low = hips, headLow = Infinity;
+  const head = bone(a, 'head_0')[2];
+  for (let k = 1; k <= 32; k++) {
+    run(a, 1, () => [0, 0, 0], { hold: HOLD_RIFLE });
+    low = Math.min(low, bone(a, 'pelvis')[2]);
+    headLow = Math.min(headLow, bone(a, 'head_0')[2]);
+    if (k === 10) for (const s of ['L', 'R']) assert.ok(bone(a, `ankle_${s}`)[2] < floor + 1, `the ${s} foot down`);
+  }
+  assert.ok(hips - low > 3 && hips - low < 4, `the hips give ${(hips - low).toFixed(1)}`);
+  assert.ok(head - headLow < 4, `the head drops ${(head - headLow).toFixed(1)}, no more than a run's stride drops it`);
+  assert.ok(hips - bone(a, 'pelvis')[2] < 0.3, 'and come back up');
+});
+
 Deno.test('player animation: the clavicles carry the shoulders toward a gun held out, back for tied hands', () => {
   const rest = PLAYER_BIND_X('arm_upper_L');
   const rifle = run(new PlayerAnimator(), 32, () => [0, 0, 0], { hold: HOLD_RIFLE });
@@ -657,6 +680,17 @@ Deno.test('player animation: feet and hips turn part way toward a strafe; backpe
   assert.ok(bone(left, 'leg_upper_L')[0] < bone(left, 'leg_upper_R')[0] - 1, 'the hips turn toward the strafe');
   const back = run(new PlayerAnimator(), 64, (t) => [-t * 250, 0, 0], { hold: HOLD_PISTOL });
   assert.ok(Math.abs(footYaw(back, 'L') - footYaw(fwd, 'L')) < 5, 'backpedalling feet point forward');
+  // and stay low: the run's lift played backwards is a goose step.
+  const highest = (a, dir) => {
+    let hi = 0;
+    for (let k = 0; k < 64; k++) {
+      run(a, 1, () => [dir * (64 + k) / 64 * 250, 0, 0], { hold: HOLD_PISTOL });
+      hi = Math.max(hi, bone(a, 'ankle_L')[2]);
+    }
+    return hi;
+  };
+  const hiF = highest(fwd, 1), hiB = highest(back, -1);
+  assert.ok(hiB > 6 && hiB < 0.7 * hiF, `the feet rise ${hiB.toFixed(1)} backpedalling, ${hiF.toFixed(1)} running`);
 });
 
 // The closest points of segments p1-q1 and p2-q2 (Ericson's ClosestPtSegmentSegment), their distance.

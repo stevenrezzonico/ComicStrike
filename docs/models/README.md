@@ -186,7 +186,7 @@ no visible change made the skinning take the joints from the bind pose (`SY`, `S
 
 - **A neck.** The shoulder's top is 2.5 units under the chin (it was level with it; a man's is about
   3.3). Above the joints the torso slopes up 4 units as a trapezius to a neck 4.7 across. The T's neck
-  is his shemagh's red, the CT's his balaclava's black, the hostage's bare.
+  is his shemagh's red, the CT's his balaclava's navy, the hostage's bare.
 - **Width.** The joints are 17 apart (1.06 of a man's; 1.22 before), the shoulders across the deltoids
   21.6 (1.09; 1.22), the chest 15.4 with the vest (1.16; 1.22).
 - **Holds.** The hands are placed from the chest, so every gun stayed where it was and the arms only
@@ -706,12 +706,12 @@ in other colors of real-world gear.
 | | look 0 | look 1 | look 2 |
 |---|---|---|---|
 | T | olive jacket, tan trousers | brown jacket, olive trousers, a darker skin | sand jacket, dark brown trousers, a dark skin |
-| CT | charcoal carrier, black gloves and boots | carrier, pouches, pads, helmet and ear cups in ranger green | coyote gloves and boots, a lighter shirt |
+| CT | grey carrier, dark gloves and boots | carrier, pouches, pads, helmet and ear cups in ranger green | coyote gloves and boots, a lighter shirt |
 
 - **Colors only.** The shapes, bones, hit boxes and triangle counts are one set (a test compares
   the bytes: only color bytes differ), so every geometry test covers every look, and a look is
   the same on the near, middle and far meshes: nothing appears at a mesh switch.
-- **The team's read stays.** The T's red wrap and tan-to-brown cloth, the CT's navy and dark
+- **The team's read stays.** The T's red wrap and tan-to-brown cloth, the CT's blue and grey
   carrier: checked on the 60 px sheets (`players.html?sheet=60&variant=1`).
 - **Ink ids.** A look's colors make ids of their own, so the zone test runs for every look; it
   moved the coyote gloves' blue a 255th and the lighter shirt's by one (two parts that share an
@@ -737,3 +737,25 @@ limit: the open hand that shields the eyes from a flashbang is always the first 
 looked at: spectating through a variant's eyes, a game entered by its
 address at once (the 18 builds then fall in its first two seconds).
 
+## Phase 8: the CT's colors, the jump, the backpedal
+
+- **The CT was one dark mass.** Carrier, balaclava, gloves, boots, holster and rifle were all
+  near black, and a shade of 0.6 on near black shows nothing. He is now told apart by hue and
+  value (`CT_LOOK`): a blue uniform, a grey carrier with lighter pouches, a navy balaclava under
+  black goggles, dark gloves and boots, and the black gun darkest. His hue is further from the
+  T's reds and browns, also through a filter for red-green color blindness. Colors only, in all three looks;
+  the first-person sleeves and gloves follow. The shader was not touched: the tones show now.
+- **Ink ids.** With the parts close in color, several shared an id (no line between them). The
+  values were nudged by a few 255ths until none does, and a test checks it for every look,
+  with the helmet and with the cap.
+- **Backpedalling** played the run's lift backwards, a thigh up to the horizontal: a goose step. The
+  feet rise 0.6 less (`LIFT_BACK`).
+- **Jumping** was a half squat on both feet. The left knee comes up, the right leg trails with
+  its toes down (`AIR_X`, `AIR_Z`, `AIR_TOES`); landing, the hips give 3.5 units for 0.28 s
+  (`LAND_DIP`, not on the run; the head drops 3.6, a run's stride 4), and the feet go down at once, where they hung over the floor.
+- **The hostage** looks afraid (his brows' inner ends up) and his hair is parted over a higher forehead.
+- **Tried and dropped: a flinch when hit.** The chest turning 9 degrees did not show at playing
+  size; turning 24 it barely did, and it took the head 1.7 units out of its place.
+
+`after-60`, `-150` and `-400.jpg` show this phase. The bench was not run again (the triangle counts are
+the same), so `after-bench.jpg` still shows the old colors.
