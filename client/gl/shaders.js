@@ -353,12 +353,16 @@ vec3 surface(uint mat, vec2 uv, vec2 fw, vec3 base, float seed, uint flags, floa
     float d = g.x + g.y;
     if (abs(d - 0.9) < 0.07 || abs(d - 1.12) < 0.03) return vec3(0.86, 0.9, 0.94);
     return vec3(0.2, 0.22, 0.28);
-  } else if (mat == 11u) { // WATER: drifting contour lines
-    float n = vnoise(v_pos.xy * 0.012 + u_time * vec2(0.15, 0.1)) + 0.5 * vnoise(v_pos.yx * 0.03 - u_time * 0.2);
-    float c = fract(n * 4.0);
-    ink = 0.8 * line(c, 0.5, 0.04, fwidth(n * 4.0));
+  } else if (mat == 11u) { // WATER: drifting brush strokes, pale glints and a few darker ones
+    float a = vnoise(v_pos.xy * vec2(0.011, 0.016) + u_time * vec2(0.12, 0.08)) * 4.0;
+    float b = vnoise(v_pos.yx * 0.021 - u_time * 0.13), fa = fwidth(a), d = abs(fract(a) - 0.5);
+    // Pieces of a's contours: as wide as b is over (glints) or under (dark strokes) its middle.
+    vec2 w = 0.09 * clamp(vec2(b - 0.57, 0.36 - b) * 4.0, 0.0, 1.0);
+    vec2 k = (1.0 - smoothstep(w, w + fa, vec2(d))) * step(0.005, w) * (1.0 - smoothstep(0.2, 0.5, fa));
     dark = -1.0; // printed light: lightmaps under water are dark
-    return mix(base, vec3(0.55, 0.78, 0.84), 0.45);
+    base = mix(base, vec3(0.55, 0.78, 0.84), 0.45);
+    base = mix(base, base * 0.78, k.y);
+    return mix(base, vec3(0.9, 0.97, 0.97), k.x);
   } else if (mat == 12u) { // TILE: grout
     vec2 b = uv * 4.0;
     ink = grid(b, vec2(0.03), fw * 4.0);
