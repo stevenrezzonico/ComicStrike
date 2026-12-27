@@ -215,6 +215,8 @@
     background: var(--paper); border: 3px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); color: var(--ink);
     font: 20px/1.25 var(--display); letter-spacing: 0.04em; white-space: pre; text-align: center; pointer-events: none; }
   #roundbar:empty { display: none; }
+  #roundbar .ct { color: var(--blue); }
+  #roundbar .t { color: var(--red); }
   /* The player under the crosshair (hud_showtargetid), in his team's color. */
   #targetid { position: fixed; top: calc(50% + 36px); left: 50%; transform: translateX(-50%); pointer-events: none;
     font: 18px var(--display); letter-spacing: 0.5px; color: var(--paper); -webkit-text-stroke: 4px var(--ink);
@@ -303,7 +305,7 @@
   #buymenu .hint { position: absolute; left: 0; right: 0; bottom: 16px; text-align: center; color: var(--paper-hi);
     font: 14px var(--body); text-shadow: 1px 1px 0 var(--ink), -1px -1px 0 var(--ink), 1px -1px 0 var(--ink),
       -1px 1px 0 var(--ink); }
-  #roundbar.planted { background: var(--red); color: var(--yellow); }
+  #roundbar.planted, #roundbar.planted span { background: var(--red); color: var(--yellow); }
   #hud-bomb { position: fixed; left: 20px; bottom: 100px; color: var(--t); font: 26px/1 var(--display);
     letter-spacing: 0.04em; pointer-events: none; }
   #hud-bomb.site { color: var(--money); animation: blink 0.8s steps(2) infinite; }
