@@ -610,13 +610,16 @@ Deno.test('player animation: a jump raises one knee and points the toes; the lan
   run(a, 48, () => [0, 0, 0], { hold: HOLD_RIFLE, ground: false });
   assert.ok(bone(a, 'leg_lower_L')[2] > bone(a, 'leg_lower_R')[2] + 5, 'the left knee up');
   assert.ok(bone(a, 'ankle_L')[0] > bone(a, 'ankle_R')[0] + 10, 'the right leg trails');
-  let low = hips;
+  let low = hips, headLow = Infinity;
+  const head = bone(a, 'head_0')[2];
   for (let k = 1; k <= 32; k++) {
     run(a, 1, () => [0, 0, 0], { hold: HOLD_RIFLE });
     low = Math.min(low, bone(a, 'pelvis')[2]);
+    headLow = Math.min(headLow, bone(a, 'head_0')[2]);
     if (k === 10) for (const s of ['L', 'R']) assert.ok(bone(a, `ankle_${s}`)[2] < floor + 1, `the ${s} foot down`);
   }
-  assert.ok(hips - low > 3 && hips - low < 6, `the hips give ${(hips - low).toFixed(1)}`);
+  assert.ok(hips - low > 3 && hips - low < 4, `the hips give ${(hips - low).toFixed(1)}`);
+  assert.ok(head - headLow < 4, `the head drops ${(head - headLow).toFixed(1)}, no more than a run's stride drops it`);
   assert.ok(hips - bone(a, 'pelvis')[2] < 0.3, 'and come back up');
 });
 

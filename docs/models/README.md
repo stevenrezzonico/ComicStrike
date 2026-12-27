@@ -186,7 +186,7 @@ no visible change made the skinning take the joints from the bind pose (`SY`, `S
 
 - **A neck.** The shoulder's top is 2.5 units under the chin (it was level with it; a man's is about
   3.3). Above the joints the torso slopes up 4 units as a trapezius to a neck 4.7 across. The T's neck
-  is his shemagh's red, the CT's his balaclava's black, the hostage's bare.
+  is his shemagh's red, the CT's his balaclava's navy, the hostage's bare.
 - **Width.** The joints are 17 apart (1.06 of a man's; 1.22 before), the shoulders across the deltoids
   21.6 (1.09; 1.22), the chest 15.4 with the vest (1.16; 1.22).
 - **Holds.** The hands are placed from the chest, so every gun stayed where it was and the arms only
@@ -751,8 +751,8 @@ address at once (the 18 builds then fall in its first two seconds).
 - **Backpedalling** played the run's lift backwards, a thigh up to the horizontal: a goose step. The
   feet rise 0.6 less (`LIFT_BACK`).
 - **Jumping** was a half squat on both feet. The left knee comes up, the right leg trails with
-  its toes down (`AIR_X`, `AIR_Z`, `AIR_TOES`); landing, the hips give 5 units for 0.28 s
-  (`LAND_DIP`, less on the run), and the feet go down at once, where they hung over the floor.
+  its toes down (`AIR_X`, `AIR_Z`, `AIR_TOES`); landing, the hips give 3.5 units for 0.28 s
+  (`LAND_DIP`, not on the run; the head drops 3.6, a run's stride 4), and the feet go down at once, where they hung over the floor.
 - **The hostage** looks afraid (his brows' inner ends up) and his hair is parted over a higher forehead.
 - **Tried and dropped: a flinch when hit.** The chest turning 9 degrees did not show at playing
   size; turning 24 it barely did, and it took the head 1.7 units out of its place.
