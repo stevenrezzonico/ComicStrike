@@ -10,7 +10,7 @@ import {
 } from '../shared/bsp.js';
 import { MAX_BREAKABLES } from '../shared/breakables.js';
 import { entitySlots } from '../shared/doors.js';
-import { classify, isSkipped, MAT, FLAG_ALPHATEST, FLAG_ENTITY } from '../shared/materials.js';
+import { classify, isSkipped, MAT, FLAG_ALPHATEST, FLAG_ENTITY, FLAG_FULLBRIGHT } from '../shared/materials.js';
 import { withOriginalColor } from './texcolors.js';
 
 // Vertex layout (40 bytes):
@@ -96,6 +96,13 @@ function collectModels(bsp) {
     out.push({ model: m, ox: origin[0], oy: origin[1], oz: origin[2], alpha, slot: slotOf.get(ei) || 0, speed });
   }
   return out;
+}
+
+// How light a face's color prints by the way it faces, as a comic artist separates planes:
+// floors and walls across y a little lighter, walls across x darker, ceilings darkest. In
+// sunlight, and in even shade, the lightmap leaves them all one tone.
+function planeTone(nx, nz) {
+  return 1.06 - 0.17 * Math.abs(nx) - 0.2 * Math.max(0, -nz);
 }
 
 export function buildMapMesh(bsp) {
@@ -239,6 +246,7 @@ export function buildMapMesh(bsp) {
       const nz = Math.round(bsp.planesF[pi + 2] * sign * 127);
 
       const alpha = mat.mat === MAT.WATER ? Math.min(m.alpha, 150) : m.alpha;
+      const tone = alpha < 255 || mat.flags & FLAG_FULLBRIGHT ? 1 : planeTone(nx / 127, nz / 127);
       const scroll = m.speed && bsp.textureNames[tex].startsWith('scroll')
         ? Math.max(-127, Math.min(127, Math.round(m.speed / tw * SCROLL_UNIT))) : 0;
       const base = v;
@@ -262,9 +270,9 @@ export function buildMapMesh(bsp) {
         vi8[b + 29] = ny;
         vi8[b + 30] = nz;
         vi8[b + 31] = scroll;
-        vu8[b + 32] = mat.r;
-        vu8[b + 33] = mat.g;
-        vu8[b + 34] = mat.b;
+        vu8[b + 32] = Math.min(255, mat.r * tone);
+        vu8[b + 33] = Math.min(255, mat.g * tone);
+        vu8[b + 34] = Math.min(255, mat.b * tone);
         vu8[b + 35] = alpha;
         vu8[b + 36] = mat.mat;
         vu8[b + 37] = mat.flags | (m.model ? FLAG_ENTITY : 0);

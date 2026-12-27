@@ -3,7 +3,7 @@
 // The flat procedural materials keep their name class patterns and use these colors.
 
 import { TEXTURE_NAMES, TEXTURE_COLORS } from './texturedata.js';
-import { MAT } from '../shared/materials.js';
+import { MAT, FLAG_ALPHATEST } from '../shared/materials.js';
 
 export const RECORD_BYTES = 4; // r, g, b, flags
 export const TF_LINES = 1; // the original shows repeating lines (bricks, tiles, planks)
@@ -31,11 +31,21 @@ export function textureRecord(name) {
   return table.get(name) || null;
 }
 
+// Textures whose name's class prints them badly, drawn as another: walls with a railing in them
+// (cs_office's garage was a grid of dark windows), wood paneling (its "panel" made it a console),
+// de_inferno's silo (a console's lights blown up to its size).
+function redrawn(m, name) {
+  if (m.mat === MAT.GRATE && !(m.flags & FLAG_ALPHATEST) && name.includes('railing')) return MAT.CONCRETE;
+  if (m.mat === MAT.TECH && name.startsWith('panelwood')) return MAT.WOOD;
+  return m.mat === MAT.TECH && name === 'fifties_cmp3c' ? MAT.METAL : m.mat;
+}
+
 // A classification (shared/materials.js classify) with the original's color. Brick and
-// tile patterns are dropped where the original shows no such lines.
+// tile patterns are dropped where the original shows no such lines. (Only the drawing
+// changes: shared/materials.js's class also picks what bullets go through.)
 export function withOriginalColor(m, name) {
   const r = textureRecord(name);
   if (!r) return m;
-  const mat = (m.mat === MAT.BRICK || m.mat === MAT.TILE) && !(r[3] & TF_LINES) ? MAT.PLASTER : m.mat;
+  const mat = (m.mat === MAT.BRICK || m.mat === MAT.TILE) && !(r[3] & TF_LINES) ? MAT.PLASTER : redrawn(m, name);
   return { ...m, mat, r: r[0], g: r[1], b: r[2] };
 }

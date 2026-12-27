@@ -113,3 +113,12 @@ Deno.test('a liquid no map or WAD here measured has the water\'s color, not the 
   assert.equal(c.mat, MAT.WATER);
   assert.ok(c.b > c.r * 1.5 && c.g > c.r * 1.3, `${c.r} ${c.g} ${c.b}`);
 });
+
+Deno.test('texture classes: a railing wall, a wood panel and a silo are drawn as what they are, the class itself kept', () => {
+  const drawn = (n) => withOriginalColor(classify(n), n).mat;
+  assert.equal(drawn('railing_3'), MAT.CONCRETE);
+  assert.equal(drawn('fifties_cmp3c'), MAT.METAL);
+  assert.equal(drawn('panelwood'), MAT.WOOD);
+  assert.equal(drawn('out_grating2'), MAT.GRATE, 'an opaque grate stays one');
+  assert.equal(classify('railing_3').mat, MAT.GRATE, 'what bullets go through');
+});

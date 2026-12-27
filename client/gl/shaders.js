@@ -240,14 +240,20 @@ vec3 crispLight(vec2 uv) {
   vec4 l = vec4(dot(c0, vec3(0.3, 0.59, 0.11)), dot(c1, vec3(0.3, 0.59, 0.11)),
     dot(c2, vec3(0.3, 0.59, 0.11)), dot(c3, vec3(0.3, 0.59, 0.11)));
   float lo = min(min(l.x, l.y), min(l.z, l.w)), hi = max(max(l.x, l.y), max(l.z, l.w));
-  if (hi - lo <= 0.1) return lin;
-  // The filtered light and its change a pixel, worked out from the texels (exact close up).
-  vec2 f = t - vec2(a);
-  float mid = mix(mix(l.x, l.y, f.x), mix(l.z, l.w, f.x), f.y);
-  float fl = abs(mix(l.y - l.x, l.w - l.z, f.y)) * px.x + abs(mix(l.z - l.x, l.w - l.y, f.x)) * px.y;
-  float k = smoothstep(0.1, 0.2, hi - lo) * smoothstep(0.05, 0.1, fl / m);
+  if (hi - lo <= 0.2) return lin; // (less is a lamp's glow, or nothing)
   vec3 dim = l.x == lo ? c0 : l.y == lo ? c1 : l.z == lo ? c2 : c3;
   vec3 lit = l.x == hi ? c0 : l.y == hi ? c1 : l.z == hi ? c2 : c3;
+  // The light and its change a pixel through a wider filter (four taps half a texel off: a
+  // quadratic spline), whose half-way contour runs smoothly along a slanted shadow where the
+  // plain filter's went round every step of its texels. (alpha: 0 in the gap round a face's block)
+  vec2 o = 0.5 / vec2(textureSize(u_lightmap, 0));
+  vec4 s0 = textureLod(u_lightmap, uv - o, 0.0), s1 = textureLod(u_lightmap, uv + vec2(o.x, -o.y), 0.0);
+  vec4 s2 = textureLod(u_lightmap, uv + vec2(-o.x, o.y), 0.0), s3 = textureLod(u_lightmap, uv + o, 0.0);
+  l = vec4(dot(s0.rgb, vec3(0.3, 0.59, 0.11)), dot(s1.rgb, vec3(0.3, 0.59, 0.11)),
+    dot(s2.rgb, vec3(0.3, 0.59, 0.11)), dot(s3.rgb, vec3(0.3, 0.59, 0.11))) / max(vec4(s0.a, s1.a, s2.a, s3.a), 0.01);
+  float mid = dot(l, vec4(0.25));
+  float fl = 0.5 * (abs(l.y - l.x + l.w - l.z) * px.x + abs(l.z - l.x + l.w - l.y) * px.y);
+  float k = smoothstep(0.2, 0.3, hi - lo) * smoothstep(0.05, 0.1, fl / m);
   float x = (mid - lo) / (hi - lo);
   float w = clamp(fl / (hi - lo), 0.01, 0.25);
   return mix(lin, mix(dim, lit, smoothstep(0.5 - w, 0.5 + w, x)), k);
@@ -280,18 +286,15 @@ vec3 ladder(bool rails, vec2 uv, vec2 fw, vec3 base, uint flags, inout float ink
 }
 
 // Comic background art: a flat color with a few ink marks per class (some bricks outlined,
-// plank seams, tile grout) and, on floors (up = 1), weathering blotches printed as dots
-// ('dark' takes light away).
-vec3 surface(uint mat, vec2 uv, vec2 fw, vec3 base, float seed, uint flags, float up, inout float ink,
-  inout float dark) {
+// plank seams, tile grout), 'dark' taking light away from a few parts. (Weathering blotches on
+// floors, dropped: beside the sun's shadows they read as shadows of nothing.)
+vec3 surface(uint mat, vec2 uv, vec2 fw, vec3 base, float seed, uint flags, inout float ink, inout float dark) {
   vec2 s = uv + seed * 7.13;
   float fwm = max(fw.x, fw.y);
   if (mat == 0u) { // PLASTER
-    if (vnoise(s * 3.0) > 0.74) dark = 0.22 * up;
-    if (up < 0.5 && u_look.y > 0.0) ink = wallMarks(seed, flags);
+    if (u_look.y > 0.0) ink = wallMarks(seed, flags);
     return base;
   } else if (mat == 1u) { // CONCRETE
-    if (vnoise(s * 3.0) > 0.72) dark = 0.22 * up;
     ink = grid(uv, vec2(0.008), fw) * step(0.55, h21(floor(uv) + seed));
     return base;
   } else if (mat == 2u) { // BRICK: only some bricks drawn
@@ -300,7 +303,6 @@ vec3 surface(uint mat, vec2 uv, vec2 fw, vec3 base, float seed, uint flags, floa
     float show = step(0.62, vnoise(floor(b) * 0.45 + seed * 5.0));
     ink = show * grid(b, vec2(0.035, 0.07), fw * vec2(2.0, 4.0));
     if (show > 0.5 && h21(floor(b) + seed) > 0.72) dark = 0.3;
-    else if (vnoise(s * 3.0 + 11.0) > 0.74) dark = 0.22 * up;
     return base;
   } else if (mat == 3u) { // STONE
     vec2 b = uv * vec2(2.0, 3.0);
@@ -310,8 +312,7 @@ vec3 surface(uint mat, vec2 uv, vec2 fw, vec3 base, float seed, uint flags, floa
     if (h21(floor(b) + seed + 0.5) > 0.75) dark = 0.3;
     return base * (0.94 + 0.12 * h21(floor(b) + seed));
   } else if (mat == 4u) { // GROUND
-    if (vnoise(s * 2.5) > 0.7) dark = 0.22 * up;
-    if (up < 0.5 && u_look.y > 0.0) ink = wallMarks(seed, flags); // (sandstone walls: de_dust2's)
+    if (u_look.y > 0.0) ink = wallMarks(seed, flags); // (sandstone walls: de_dust2's)
     return base;
   } else if (mat == 5u) { // FOLIAGE
     float n = vnoise(s * 6.0);
@@ -332,9 +333,8 @@ vec3 surface(uint mat, vec2 uv, vec2 fw, vec3 base, float seed, uint flags, floa
       ink = max(ink, 0.6 * grid(vec2(0.5, f.y * 4.0), vec2(0.0, 0.02), vec2(0.0, fw.y * 4.0)));
     }
     return base * (frame > 0.5 ? 0.82 : 1.0);
-  } else if (mat == 8u) { // METAL: panel seams, streaks
+  } else if (mat == 8u) { // METAL: panel seams
     ink = grid(uv * vec2(1.0, 2.0), vec2(0.012), fw * vec2(1.0, 2.0));
-    if (vnoise(vec2(uv.x * 6.0, uv.y * 1.2) + seed) > 0.72) dark = 0.22 * up;
     return base;
   } else if (mat == 9u) { // GRATE
     vec2 g = fract(uv * 8.0);
@@ -363,9 +363,8 @@ vec3 surface(uint mat, vec2 uv, vec2 fw, vec3 base, float seed, uint flags, floa
     vec2 b = uv * 4.0;
     ink = grid(b, vec2(0.03), fw * 4.0);
     return base * (0.94 + 0.08 * mod(floor(b.x) + floor(b.y), 2.0));
-  } else if (mat == 13u) { // FABRIC: hem
-    ink = line(edge(fract(uv)), 0.08, 0.008, fwm);
-    if (vnoise(s * 4.0) > 0.7) dark = 0.3 * up;
+  } else if (mat == 13u) { // FABRIC: hem (not on carpets: a black frame round every tile)
+    if (abs(v_nrm.z) < 0.7) ink = line(edge(fract(uv)), 0.08, 0.008, fwm);
     return base;
   } else if (mat == 14u) { // LIGHT
     return min(base * 1.15, vec3(1.0));
@@ -406,17 +405,14 @@ vec3 surface(uint mat, vec2 uv, vec2 fw, vec3 base, float seed, uint flags, floa
     if (fract(p) < 0.3) dark = 0.3;
     return base;
   }
-  // SNOW
-  if (vnoise(s * 1.5) > 0.7) dark = 0.2 * up;
-  return base;
+  return base; // SNOW
 }
 
 void main() {
   uint mat = v_mat.x, flags = v_mat.y;
   float seed = float(v_mat.z) / 255.0;
   float ink = 0.0, dark = 0.0;
-  float up = step(0.7, normalize(v_nrm).z);
-  vec3 albedo = surface(mat, v_uv, fwidth(v_uv), v_col.rgb, seed, flags, up, ink, dark);
+  vec3 albedo = surface(mat, v_uv, fwidth(v_uv), v_col.rgb, seed, flags, ink, dark);
   // Printed colors: lighter and a little more saturated than the originals' averages.
   albedo = pow(albedo, vec3(0.8));
   albedo = clamp(mix(vec3(dot(albedo, vec3(0.3, 0.59, 0.11))), albedo, 1.25), 0.0, 1.0);
