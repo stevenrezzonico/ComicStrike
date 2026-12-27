@@ -97,7 +97,7 @@ export const PAGES = [
     ['toggle', 'cl_crosshairusealpha', 'See-through'],
     ['slider', 'cl_crosshairalpha', 'Opacity', 0, 255, 1],
   ]],
-  ['Picture', [
+  ['Video', [
     ['section', null, 'Performance'],
     ['toggle', 'r_dynres', 'Keep 60 fps'],
     ['slider', 'mat_viewportscale', 'Smoothing', 0.5, 8, 0.05],
@@ -180,7 +180,7 @@ function swatchStyle(key) {
   }
 }
 
-// The settings the picture behind the menu shows, set to their defaults while the Picture
+// The settings the picture behind the menu shows, set to their defaults while the Video
 // page's compare button is held.
 const PRINT_CVARS = ['r_comic', 'r_inkwidth', 'r_halftone', 'r_halftone_style', 'r_crosshair_clearzone', 'r_shadebands',
   'r_shadowlift', 'r_crispshadows', 'r_wallmarks', 'mat_viewportscale', 'r_inkaa', 'r_ink_lowres', 'r_hidpi'];
@@ -266,7 +266,7 @@ export class Menu {
     // bot_quota (fill: bots make up the rest); armoury: the map's own weapons laid out.
     this.setups = {
       practice: { mode: 'deathmatch', players: 10, difficulty: 1, armoury: true, team: 2 },
-      new: { mode: 'competitive', players: 10, difficulty: 1, armoury: true, listed: true, password: '' },
+      new: { mode: 'deathmatch', players: 10, difficulty: 1, armoury: true, listed: true, password: '' },
     };
     this.map = ''; // the map picked for either
     this.mapKind = ''; // the kind of maps listed
@@ -384,9 +384,9 @@ export class Menu {
   }
 
   // Where the open scene behind the start menu begins, in pixels from the left: beside the bar,
-  // or beside the settings while the Picture page changes how that scene is printed.
+  // or beside the settings while the Video page changes how that scene is printed.
   get sceneLeft() {
-    const e = this.panel === 'settings' && this.page === 'Picture' ? this.body : this.bar;
+    const e = this.panel === 'settings' && this.page === 'Video' ? this.body : this.bar;
     return e.offsetLeft + e.offsetWidth;
   }
 

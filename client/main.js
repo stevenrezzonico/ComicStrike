@@ -205,7 +205,7 @@ canvas.addEventListener('webglcontextlost', () => {
   loadGuard.end();
   const lighter = document.visibilityState === 'visible' ? lighterVideo(cv) : '';
   leaveGame('The graphics card was reset (WebGL context lost): reload the page to play again.' +
-    (lighter ? ` To be safe, ${lighter} (Settings, Picture).` : ''));
+    (lighter ? ` To be safe, ${lighter} (Settings, Video).` : ''));
   menu.root.classList.remove('cover'); // nothing draws it now
 });
 const decals = new Decals(renderer.gl);
@@ -3278,7 +3278,7 @@ async function reconnect() {
 //  * ?fromeditor: a tab the editor's Try it opened; it takes the map the editor handed
 //    over (client/handoff.js) and starts a practice game on it (the demo mode).
 const preview = params.has('preview');
-// The `fullscreen` cvar (Settings, Picture): the page fills the screen when it takes the mouse,
+// The `fullscreen` cvar (Settings, Video): the page fills the screen when it takes the mouse,
 // and in Chrome and Edge the keyboard is locked (Input.enterFullscreen). Not in the
 // editor's 3D view.
 const applyFullscreen = () => {
@@ -3347,7 +3347,7 @@ async function start() {
   status.style.display = 'none';
   // The last page died while its map loaded: this one plays a step lighter, and says so.
   const lighter = (await loadGuard.crashed()) ? lighterVideo(cv) : '';
-  const crashNote = lighter ? `The last game stopped the page while its map loaded: ${lighter} (Settings, Picture).` : '';
+  const crashNote = lighter ? `The last game stopped the page while its map loaded: ${lighter} (Settings, Video).` : '';
   if (crashNote) conWin.print(crashNote);
   requestAnimationFrame(frame);
   if (preview && parent !== globalThis) return startPreview();
