@@ -662,6 +662,17 @@ Deno.test('player animation: feet and hips turn part way toward a strafe; backpe
   assert.ok(bone(left, 'leg_upper_L')[0] < bone(left, 'leg_upper_R')[0] - 1, 'the hips turn toward the strafe');
   const back = run(new PlayerAnimator(), 64, (t) => [-t * 250, 0, 0], { hold: HOLD_PISTOL });
   assert.ok(Math.abs(footYaw(back, 'L') - footYaw(fwd, 'L')) < 5, 'backpedalling feet point forward');
+  // and stay low: the run's lift played backwards is a goose step.
+  const highest = (a, dir) => {
+    let hi = 0;
+    for (let k = 0; k < 64; k++) {
+      run(a, 1, () => [dir * (64 + k) / 64 * 250, 0, 0], { hold: HOLD_PISTOL });
+      hi = Math.max(hi, bone(a, 'ankle_L')[2]);
+    }
+    return hi;
+  };
+  const hiF = highest(fwd, 1), hiB = highest(back, -1);
+  assert.ok(hiB > 6 && hiB < 0.7 * hiF, `the feet rise ${hiB.toFixed(1)} backpedalling, ${hiF.toFixed(1)} running`);
 });
 
 // The closest points of segments p1-q1 and p2-q2 (Ericson's ClosestPtSegmentSegment), their distance.

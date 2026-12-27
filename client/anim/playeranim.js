@@ -49,6 +49,7 @@ const CLAV_DROP = 4; // and down, the hands held low (a knife, a grenade, the C4
 const LIFT_WALK = 5; // how high the swinging foot rises, walking
 const LIFT_RUN = 15; // running: the heel comes up behind, the knee folds
 const FOOT_TURN = 0.6; // the feet turn this share of the way toward the movement direction
+const LIFT_BACK = 0.6; // backpedalling, the feet rise this share less: the run's folding knee, played backwards, was a goose step
 const HIP_TURN = 0.7; // the hips too (the spine takes two thirds of it back): their joints line up across a strafe's lanes
 const TOSS_RATE = 2.5; // a throw's arm swing lasts 1 / this seconds
 const FLY = 0.55; // a headshot's body flies for this long (seconds, before HS_PACE)
@@ -279,7 +280,7 @@ export class PlayerAnimator {
     // a stride behind at the ground's speed (no slide); swinging, it rises heel first (the
     // knee folds, high at a run) and comes forward late to land straight. Running, both
     // are in the air between a lift-off and the other's landing.
-    const S = this.stride, liftH = (LIFT_WALK + (LIFT_RUN - LIFT_WALK) * run) * (1 - 0.5 * c);
+    const S = this.stride, liftH = (LIFT_WALK + (LIFT_RUN - LIFT_WALK) * run) * (1 - 0.5 * c) * (1 + LIFT_BACK * Math.min(0, dirF));
     const along = this.footAlong, lift = this.footLift, fp = this.footPitch, rise = this.footRise;
     // Heel to toe: a planted foot lands on its heel (toes up), goes flat, and its heel rises
     // onto the ball before it leaves; swinging, the toes trail down, then come up to land.
