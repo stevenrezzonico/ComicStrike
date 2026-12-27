@@ -17,7 +17,7 @@ export const MESH_STRIDE = 24;
 // Surface finishes (the vertex color's alpha byte): how SKINNED_FS prints a part.
 // 6-9: the gun finishes (client/models/looks.js): camo blotches, tiger stripes, a hex grid,
 // a fade along the gun.
-export const FINISH = { CLOTH: 0, SKIN: 1, METAL: 2, POLYMER: 3, WOOD: 4, PATTERN: 5, CAMO: 6, STRIPES: 7, HEX: 8, FADE: 9 };
+export const FINISH = { CLOTH: 0, SKIN: 1, METAL: 2, POLYMER: 3, WOOD: 4, PATTERN: 5, CAMO: 6, STRIPES: 7, HEX: 8, FADE: 9, SMOKE: 10 };
 
 // A color that carries its finish: color(finish([r, g, b], FINISH.METAL)).
 export function finish(rgb, fin) {

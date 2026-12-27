@@ -9,7 +9,7 @@
 // per frame.
 
 import { EffectDraws, SkinnedMesh, modelLight, eyeOf } from './skinned.js';
-import { MeshBuilder } from './meshkit.js';
+import { FINISH, MeshBuilder, finish } from './meshkit.js';
 import { buildBurst, rng } from './blast.js';
 import {
   Grenades, fireRadius, FX_FLASH, FX_SMOKE, FX_FIRE, FX_FIZZLE, MAX_GRENADES, MAX_EFFECTS, FIRE_TIME,
@@ -29,19 +29,38 @@ const SPHERE = [[0, -1], [0.7, -0.7], [1, 0], [0.7, 0.7], [0, 1]];
 const SMOKE_LIGHT = 1.6;
 const SMOKE_COLOR = [0.86, 0.86, 0.84];
 
+// The shading is the shader's (FINISH.SMOKE in SKINNED_FS).
 // `round`: a puff of a fire's column, a lumpy ball with no squash or flat underside.
 export function buildSmokeCloud(color, seed, round = false) {
-  const lobes = smokeLobes(seed), d = new Float64Array(4);
-  const warp = (q) => {
-    const l = Math.hypot(q[0], q[1], q[2]) || 1;
-    d[0] = q[0] / l;
-    d[1] = q[1] / l;
-    d[2] = q[2] / l;
+  const lobes = smokeLobes(seed), d = new Float64Array(4), sides = round ? 32 : 71, bands = 14;
+  const at = (turn, e) => {
+    d[0] = Math.cos(e) * Math.cos(turn);
+    d[1] = Math.cos(e) * Math.sin(turn);
+    d[2] = Math.sin(e);
     reachAlong(lobes, d);
-    const r = d[3];
-    return round ? [d[0] * r, d[1] * r, d[2] * r * 0.85] : [d[0] * r, d[1] * r, Math.max(SMOKE_FLOOR, d[2] * r * SMOKE_SQUASH)];
+    return [d[0] * d[3], d[1] * d[3], d[2] * d[3] * (round ? 0.85 : SMOKE_SQUASH)];
   };
-  return new MeshBuilder().color(color).warp(warp).sphere(1, 40, 20).warp().build();
+  // Upright strips of corners from the edge of the flat underside to the top: none are spent
+  // on the underside, so the outline bends finely.
+  const strips = Array.from({ length: sides }, (_, k) => {
+    const turn = k / sides * 2 * Math.PI;
+    let lo = -Math.PI / 2, hi = 0;
+    for (let i = 0; i < 16 && !round; i++) {
+      const mid = (lo + hi) / 2;
+      if (at(turn, mid)[2] < SMOKE_FLOOR) lo = mid;
+      else hi = mid;
+    }
+    const strip = Array.from({ length: bands + 1 }, (_, i) => at(turn, lo + (Math.PI / 2 - lo) * i / bands));
+    if (!round) strip[0][2] = SMOKE_FLOOR;
+    return strip;
+  });
+  const b = new MeshBuilder().color(finish(color, FINISH.SMOKE)).smooth(180).open();
+  for (let k = 0; k < sides; k++) {
+    const s = strips[k], t = strips[(k + 1) % sides];
+    if (!round) b.tri([0, 0, SMOKE_FLOOR], t[0], s[0]);
+    for (let i = 0; i < bands; i++) b.quad(s[i], t[i], t[i + 1], s[i + 1]); // (a pole's empty halves are left out)
+  }
+  return b.close().build();
 }
 
 // Fire: one blazing mass per patch, after the concept: a pool of flame lying on the floor

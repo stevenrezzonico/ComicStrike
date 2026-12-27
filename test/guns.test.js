@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { buildGun, buildAllGuns, buildDefuser, GUN_ROOT, GUN_MAG, GUN_BOLT } from '../client/models/guns.js';
 import { WEAPONS } from '../shared/weapons.js';
-import { MESH_STRIDE } from '../client/gl/meshkit.js';
+import { FINISH, MESH_STRIDE } from '../client/gl/meshkit.js';
 import { buildFlash } from '../client/gl/gunmeshes.js';
 import { buildBurst, buildPuff } from '../client/gl/blast.js';
 import { buildFlame, buildPool, buildSmokeCloud } from '../client/gl/grenadefx.js';
@@ -130,6 +130,7 @@ Deno.test('smoke: a cloud is one closed lumpy mesh, flat underneath, different p
   for (let seed = 1; seed <= 3; seed++) {
     const cloud = buildSmokeCloud([0.8, 0.8, 0.78], seed);
     closed(cloud, `cloud ${seed}`);
+    assert.equal(new Uint8Array(cloud.data)[19], FINISH.SMOKE);
     assert.ok(cloud.tris <= 2000, `cloud ${seed}: ${cloud.tris} triangles`);
     let lo = Infinity, hi = -Infinity, wide = 0, flat = 0;
     for (let i = 0; i < cloud.positions.length; i += 3) {
