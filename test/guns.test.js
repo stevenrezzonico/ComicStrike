@@ -82,7 +82,7 @@ Deno.test('guns: every weapon has a closed, low-poly model with its muzzle at th
     assert.ok(nearest(g.mesh, [0, 0, 0]) < 1, `${w.name}: the grip is at the origin`);
   });
   closed(buildDefuser(), 'defuser');
-  closed(buildFlash(20, 0, 3), 'muzzle flash');
+  for (const odd of [false, true]) closed(buildFlash(odd), 'muzzle flash');
   closed(buildShot(), "another player's muzzle flash");
 });
 
