@@ -1415,7 +1415,8 @@ void main() {
     float m = tone(frag, dark, size, TURN_SHADE, far) * (1.0 - 0.15 * calm);
     // What the light falls on prints brighter than its color, a dark color more, white not at all
     // (one factor: the hue stays): sun and shade read apart and dark corners stay as they are.
-    float lit = 1.0 + 0.6 * light * light * (1.0 - max(alb.r, max(alb.g, alb.b)));
+    // Not the first-person view: it has a light and paints of its own (viewmodel.js, guns.js), and a black gun turned pale blue.
+    float lit = 1.0 + ((fl & G_VIEW) != 0u ? 0.0 : 0.6) * light * light * (1.0 - max(alb.r, max(alb.g, alb.b)));
     vec3 base = alb * (0.84 + 0.16 * light) * lit;
     // Shade dots: a cool, darker print of the color, only a little ink even at full dark
     // (soft: paler still, and less ink); a far character's shade is its color, a bit darker.
