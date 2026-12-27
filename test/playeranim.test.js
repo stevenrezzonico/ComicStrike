@@ -605,6 +605,21 @@ Deno.test('player animation: a run lands heel first and pushes off from the ball
   assert.ok(wide < 4, `planted feet ${wide.toFixed(1)} from the line`);
 });
 
+Deno.test('player animation: a jump raises one knee and points the toes; the landing puts the feet down at once and gives at the knees', () => {
+  const a = run(new PlayerAnimator(), 64, () => [0, 0, 0], { hold: HOLD_RIFLE }), hips = bone(a, 'pelvis')[2], floor = bone(a, 'ankle_L')[2];
+  run(a, 48, () => [0, 0, 0], { hold: HOLD_RIFLE, ground: false });
+  assert.ok(bone(a, 'leg_lower_L')[2] > bone(a, 'leg_lower_R')[2] + 5, 'the left knee up');
+  assert.ok(bone(a, 'ankle_L')[0] > bone(a, 'ankle_R')[0] + 10, 'the right leg trails');
+  let low = hips;
+  for (let k = 1; k <= 32; k++) {
+    run(a, 1, () => [0, 0, 0], { hold: HOLD_RIFLE });
+    low = Math.min(low, bone(a, 'pelvis')[2]);
+    if (k === 10) for (const s of ['L', 'R']) assert.ok(bone(a, `ankle_${s}`)[2] < floor + 1, `the ${s} foot down`);
+  }
+  assert.ok(hips - low > 3 && hips - low < 6, `the hips give ${(hips - low).toFixed(1)}`);
+  assert.ok(hips - bone(a, 'pelvis')[2] < 0.3, 'and come back up');
+});
+
 Deno.test('player animation: the clavicles carry the shoulders toward a gun held out, back for tied hands', () => {
   const rest = PLAYER_BIND_X('arm_upper_L');
   const rifle = run(new PlayerAnimator(), 32, () => [0, 0, 0], { hold: HOLD_RIFLE });

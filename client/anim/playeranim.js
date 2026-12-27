@@ -50,6 +50,12 @@ const LIFT_WALK = 5; // how high the swinging foot rises, walking
 const LIFT_RUN = 15; // running: the heel comes up behind, the knee folds
 const FOOT_TURN = 0.6; // the feet turn this share of the way toward the movement direction
 const LIFT_BACK = 0.6; // backpedalling, the feet rise this share less: the run's folding knee, played backwards, was a goose step
+// A jump, by foot (left, right): the left knee comes up ahead, the right leg trails with its toes down.
+const AIR_X = [6, -9];
+const AIR_Z = [13, 8];
+const AIR_TOES = [12, 38];
+const LAND_DIP = 5; // the hips give this much on landing, and come back up within LAND_TIME
+const LAND_TIME = 0.28; // seconds
 const HIP_TURN = 0.7; // the hips too (the spine takes two thirds of it back): their joints line up across a strafe's lanes
 const TOSS_RATE = 2.5; // a throw's arm swing lasts 1 / this seconds
 const FLY = 0.55; // a headshot's body flies for this long (seconds, before HS_PACE)
@@ -172,6 +178,8 @@ export class PlayerAnimator {
     this.phase = -0; // stride cycle, in cycles
     this.stride = 4.5; // current half-stride length
     this.air = -0; // 0 grounded .. 1 airborne
+    this.land = -0; // a landing's dip, 1 at touchdown down to 0
+    this.landK = -0; // how deep: by how long the fall was
     this.swim = false; // input: in water to the chest (set before step(), like `in`)
     this.wet = -0; // 0 .. 1 swimming, eased
     this.kick = -0; // fire kick, 1 at a shot
@@ -239,7 +247,14 @@ export class PlayerAnimator {
     this.shots = shots;
     this.kick = Math.max(0, this.kick - dt * 7);
     this.toss = Math.max(0, this.toss - dt * TOSS_RATE);
-    this.air += ((onGround ? 0 : 1) - this.air) * (1 - Math.exp(-dt * 10));
+    this.land = Math.max(0, this.land - dt / LAND_TIME);
+    if (onGround) {
+      if (this.air > 0.6 && !this.swim) { // (a step off a stair is no landing)
+        this.land = 1;
+        this.landK = this.air;
+      }
+      this.air -= this.air * (1 - Math.exp(-dt * 22)); // down at once: eased like the rise, the feet hung over the floor
+    } else this.air += (1 - this.air) * (1 - Math.exp(-dt * 10));
     this.wet += ((this.swim ? 1 : 0) - this.wet) * (1 - Math.exp(-dt * 6));
 
     // Velocity in the player's frame, and the stride cycle.
@@ -269,6 +284,7 @@ export class PlayerAnimator {
 
     const kneel = anim & (ANIM_PLANT | ANIM_DEFUSE) ? 1 : 0;
     const c = Math.max(duck, kneel);
+    const dip = Math.sin(Math.PI * this.land) * this.landK * (1 - c) * (1 - 0.6 * walk); // 0 at both ends: no pop; on the run the stride takes it
     const grip = GRIPS[hold] || GRIPS[HOLD_KNIFE];
     const support = pts ? pts.support : null;
     const reload = this.reloadPose(anim, hold, pts, weapon);
@@ -326,7 +342,7 @@ export class PlayerAnimator {
     const stride = Math.cos(this.phase * 2 * Math.PI) * walk; // 1: the left foot ahead
     p.pos[PELVIS * 3] = -5 * c;
     p.pos[PELVIS * 3 + 1] = SWAY * Math.sin(this.time * 0.94) * rest;
-    p.pos[PELVIS * 3 + 2] = PELVIS_Z - CROUCH_DROP * c - (drop + KNEE_SOFT) * (1 - c) + SWIM_BOB * Math.sin(this.time * 2.4) * wet;
+    p.pos[PELVIS * 3 + 2] = PELVIS_Z - CROUCH_DROP * c - (drop + KNEE_SOFT) * (1 - c) - LAND_DIP * dip + SWIM_BOB * Math.sin(this.time * 2.4) * wet;
     // (a strafe takes the rifle's blade out of the hips, the spine keeping it: bladed hips
     // put the hip joints along one strafe's lanes, and those legs ran close)
     const bladeOff = blade * Math.abs(dirL) * walk;
@@ -337,7 +353,7 @@ export class PlayerAnimator {
     // Spine: crouch lean, the ready lean, aim pitch (down-positive), rifle twist, the
     // shoulders taking back two thirds of the hips' swing and turn, breathing, fire kick;
     // the head keeps looking along the aim (a little of the blade is left in it).
-    const lean = CROUCH_LEAN * c + READY_LEAN * (grip.aimed ? 1 : 0.4) * (1 - c);
+    const lean = CROUCH_LEAN * c + READY_LEAN * (grip.aimed ? 1 : 0.4) * (1 - c) + 6 * dip;
     const aimP = Math.max(-80, Math.min(80, pitch));
     const twist = -RIFLE_TWIST * blade - RIFLE_BLADE * bladeOff / 3 + (HIP_SWING * stride - HIP_TURN * moveYaw) * (2 / 9);
     const unturn = -(hipYaw + 3 * twist) * 0.5 - 3 * blade;
@@ -366,12 +382,13 @@ export class PlayerAnimator {
     // lane on its side of the movement's line (across the direction folded for backpedalling,
     // the knees' pole below), so a strafe's feet run one lane behind and one ahead and the
     // swinging leg passes the planted one; across the body, they swept through each other.
+    const airy = this.air * (1 - 0.5 * c) * (1 - wet); // (ducked, there is less room under the hips)
     const base = 4.5 - 2 * run, laneF = dirF * back * walk + (1 - walk), laneL = dirL * back * walk;
     for (let s = 0; s < 2; s++) {
       const goal = p.goal, lane = SIDE[s] * (base + c + (STANCE - base) * rest);
-      goal[0] = 2 * c + dirF * along[s] + (s ? -3 : 4) * this.air + SIDE[s] * BLADE_STEP * blade * rest - lane * laneL;
+      goal[0] = 2 * c + dirF * along[s] + AIR_X[s] * airy + SIDE[s] * BLADE_STEP * blade * rest - lane * laneL;
       goal[1] = lane * laneF + dirL * along[s];
-      goal[2] = ANKLE_H + lift[s] + rise[s] + 9 * this.air;
+      goal[2] = ANKLE_H + lift[s] + rise[s] + AIR_Z[s] * airy;
       goal[3] = laneF;
       goal[4] = laneL + SIDE[s] * (0.25 - 0.17 * walk + KNEEL_KNEES * kneel);
       goal[5] = 0;
@@ -382,7 +399,7 @@ export class PlayerAnimator {
         goal[2] += (p.pos[PELVIS * 3 + 2] - ca * SWIM_LEG - sa * kick - goal[2]) * wet;
       }
       p.reachGoal(HIP[s], KNEE[s], ANKLE[s]);
-      te[0] = fp[s]; te[1] = SIDE[s] * TOES_OUT * (1 - this.air) + FOOT_TURN * moveYaw; te[2] = 0;
+      te[0] = fp[s] + AIR_TOES[s] * airy; te[1] = SIDE[s] * TOES_OUT * (1 - this.air) + FOOT_TURN * moveYaw; te[2] = 0;
       Q.fromEulerAt(tq, 0, te, 0);
       p.setWorldRotation(ANKLE[s], tq, 0);
     }
