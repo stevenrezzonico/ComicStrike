@@ -10,12 +10,14 @@
 import { EffectDraws, SkinnedMesh, modelLight } from './skinned.js';
 import { MeshBuilder } from './meshkit.js';
 import { clock } from '../clock.js';
+import { Trace, traceHull, HULL_POINT } from '../../shared/trace.js';
 
 const MAX_BLASTS = 6; // at once; the oldest is reused
 const RADIUS = 220; // fireball radius of a full-size blast (the C4), units
 const FIRE_LIFE = 0.75; // s
-const SMOKE_LIFE = 2.6;
+const SMOKE_LIFE = 2.1;
 const PUFFS = 10;
+const HEART = 3; // of them, left in the middle, where the fire was
 // The bomb's: its fireball this much bigger, its fire and smoke this long, puffs thrown out
 // (PUFFS), rolling out along the ground (SKIRT) and rising in a column (COLUMN).
 const BOMB_SCALE = 1.5;
@@ -37,7 +39,7 @@ const LAYERS = [
 const DRAWS = MAX_BLASTS * (LAYERS.length + MAX_PUFFS);
 const SMOKE = [0.94, 0.93, 0.89];
 const SMOKE_LIGHT = 1.35; // smoke is lit at least this much (the map's full light is about 1.1)
-const SPHERE = [[0, -1], [0.7, -0.7], [1, 0], [0.7, 0.7], [0, 1]];
+const PUFF_SIDES = 40; // corners of a puff's outline
 
 // A seeded random stream in [0, 1) (Park-Miller): the same shapes every load.
 export function rng(seed) {
@@ -56,16 +58,29 @@ export function buildBurst(color, seed) {
   return new MeshBuilder().color(color).extrude(pts, 0.04).build();
 }
 
-// A smoke puff of radius about 1: three overlapping balls.
+// A smoke puff of radius about 1, drawn as a comic artist does: a scalloped outline (the edge
+// of a ring of discs in the x-z plane) domed toward the camera (-y), so a few triangles give a
+// round shape, and the ink a short line into the cloud from each hollow between two lobes.
 export function buildPuff(seed) {
-  const rnd = rng(seed), b = new MeshBuilder().color(SMOKE);
-  b.push().scale(0.8).lathe(SPHERE, 7).pop();
-  for (let i = 0; i < 2; i++) {
-    const a = rnd() * Math.PI * 2;
-    b.push().translate(Math.cos(a) * 0.45, Math.sin(a) * 0.45, (rnd() - 0.3) * 0.4).scale(0.5 + rnd() * 0.15)
-      .lathe(SPHERE, 6).pop();
+  const rnd = rng(seed), lobes = 7, rim = [], mid = [];
+  const discs = Array.from({ length: lobes }, (_, i) => [(i + rnd() * 0.5) / lobes * Math.PI * 2, 0.62 + rnd() * 0.1, 0.27 + rnd() * 0.1]);
+  for (let i = 0; i < PUFF_SIDES; i++) {
+    const a = i / PUFF_SIDES * Math.PI * 2;
+    let r = 0.6;
+    for (const [at, d, size] of discs) {
+      const off = d * Math.sin(a - at), along = d * Math.cos(a - at);
+      if (Math.abs(off) < size && along > 0) r = Math.max(r, along + Math.sqrt(size * size - off * off));
+    }
+    rim.push([Math.cos(a) * r, 0, Math.sin(a) * r]);
+    const m = 0.42 + r * 0.2; // (the hollows fade toward the middle)
+    mid.push([Math.cos(a) * m, -0.45, Math.sin(a) * m]);
   }
-  return b.build();
+  const b = new MeshBuilder().color(SMOKE).open();
+  for (let i = 0; i < PUFF_SIDES; i++) {
+    const j = (i + 1) % PUFF_SIDES;
+    b.tri(rim[i], rim[j], mid[j]).tri(rim[i], mid[j], mid[i]).tri(mid[i], mid[j], [0, -0.62, 0]).tri(rim[j], rim[i], [0, 0, 0]);
+  }
+  return b.close().build();
 }
 
 const smooth = (a, b, x) => {
@@ -80,7 +95,7 @@ export class Blasts extends EffectDraws {
     this.view = view;
     this.burst = LAYERS.map((l, i) =>
       Array.from({ length: FRAMES }, (_, f) => new SkinnedMesh(gl, buildBurst(l.color, 101 + i * 31 + f * 7))));
-    this.puff = [new SkinnedMesh(gl, buildPuff(3)), new SkinnedMesh(gl, buildPuff(17))];
+    this.puff = [3, 17, 29].map((seed) => new SkinnedMesh(gl, buildPuff(seed)));
     this.start = new Float64Array(MAX_BLASTS).fill(-1e9);
     this.pos = new Float32Array(MAX_BLASTS * 3);
     this.radius = new Float32Array(MAX_BLASTS);
@@ -92,6 +107,9 @@ export class Blasts extends EffectDraws {
     this.puffs = new Uint8Array(MAX_BLASTS);
     this.fireLife = new Float32Array(MAX_BLASTS);
     this.smokeLife = new Float32Array(MAX_BLASTS);
+    this.turn = new Float32Array(MAX_BLASTS * MAX_PUFFS);
+    this.top = new Float32Array(MAX_BLASTS); // z of the ceiling (or sky brush) over a blast
+    this.up = new Trace();
     this.next = 0;
     this.time = 0;
     this.lm = new Float32Array(3);
@@ -107,25 +125,32 @@ export class Blasts extends EffectDraws {
     this.pos[k * 3] = x;
     this.pos[k * 3 + 1] = y;
     this.pos[k * 3 + 2] = z;
-    this.radius[k] = RADIUS * size * (bomb ? BOMB_SCALE : 1);
+    this.radius[k] = RADIUS * (bomb ? BOMB_SCALE : Math.max(size, 0.15 + 0.85 * size)); // (a grenade's reads at 400 units)
     this.fireLife[k] = bomb ? BOMB_FIRE : FIRE_LIFE;
     this.smokeLife[k] = bomb ? BOMB_SMOKE : SMOKE_LIFE;
     this.puffs[k] = bomb ? MAX_PUFFS : PUFFS;
     this.spin[k] = Math.random() * Math.PI * 2;
+    this.top[k] = z + 4096;
+    if (this.world) {
+      traceHull(this.world, HULL_POINT, x, y, z + 8, x, y, this.top[k], this.up);
+      if (!this.up.startsolid) this.top[k] = this.up.endz;
+    }
     if (surfaces && surfaces.lightAt(this.lm, x, y, z + 16)) modelLight(this.lit[k], this.lm);
     else this.lit[k].fill(1);
     // White smoke: dots only on its shadow side, even in a dim spot.
     for (let c = 0; c < 3; c++) this.lit[k][c] = Math.max(this.lit[k][c], SMOKE_LIGHT);
     for (let i = 0; i < this.puffs[k]; i++) { // outward, mostly sideways and up
       const kind = i < PUFFS ? P_BURST : i < PUFFS + SKIRT ? P_SKIRT : P_COLUMN;
-      const n = kind === P_BURST ? PUFFS : SKIRT, j = kind === P_SKIRT ? i - PUFFS : i;
+      const heart = i < HEART;
+      const n = heart ? HEART : kind === P_BURST ? PUFFS - HEART : SKIRT, j = kind === P_SKIRT ? i - PUFFS : i;
       const a = (j + Math.random() * 0.6) / n * Math.PI * 2;
       const up = kind === P_SKIRT ? 0.02 + Math.random() * 0.06 : 0.05 + Math.random() * 0.35;
-      const h = Math.sqrt(1 - up * up), q = k * MAX_PUFFS + i, o = q * 3;
+      const h = Math.sqrt(1 - up * up) * (heart ? 0.3 : 1), q = k * MAX_PUFFS + i, o = q * 3;
       this.kind[q] = kind;
       this.dir[o] = Math.cos(a) * h;
       this.dir[o + 1] = Math.sin(a) * h;
-      this.dir[o + 2] = up;
+      this.dir[o + 2] = heart ? up + 0.25 : up;
+      this.turn[q] = Math.random() * Math.PI * 2;
       this.size[q] = kind === P_COLUMN ? 0.9 + (i - PUFFS - SKIRT) * 0.18 + Math.random() * 0.2 : 0.8 + Math.random() * 0.45;
     }
   }
@@ -158,12 +183,12 @@ export class Blasts extends EffectDraws {
       const R = this.radius[k], x = this.pos[k * 3], y = this.pos[k * 3 + 1], z = this.pos[k * 3 + 2] + R * 0.3;
       if (t < fireLife) {
         // Pops past full size, settles, then each layer shrinks away (the core first).
-        const pop = t < 0.1 ? t / 0.1 * 1.15 : t < 0.2 ? 1.15 - (t - 0.1) * 1.5 : 1, stretch = fireLife / FIRE_LIFE;
+        const pop = t < 0.05 ? 0.6 + t * 13 : t < 0.17 ? 1.25 - (t - 0.05) / 0.12 * 0.25 : 1, stretch = fireLife / FIRE_LIFE;
         const a = this.spin[k] + t * 0.6, c = Math.cos(a), s = Math.sin(a);
         const frame = Math.floor(t / FRAME_TIME) % FRAMES;
         for (let l = 0; l < LAYERS.length; l++) {
           const L = LAYERS[l], sc = R * L.r * pop * (1 - smooth(L.shrink * stretch, fireLife, t));
-          if (sc < 1) continue;
+          if (sc < R * 0.08) continue;
           const m = this.model[this.n];
           // Columns: x along the turned right axis, y away from the camera (keeps the
           // winding), z along the turned up axis; lifted toward the camera per layer.
@@ -174,11 +199,14 @@ export class Blasts extends EffectDraws {
           this.push(this.burst[l][frame], k, 1);
         }
       }
-      // Smoke: thrown out fast, slowing, rising; grows, then shrinks away at the end. The
-      // bomb's skirt rolls out farther along the ground, growing; its column rises out of
-      // the fire, each puff after the last, the top ones bigger (the cap).
-      const out = R * 1.1 * (1 - Math.exp(-t * 3)), rise = 25 * t, roll = R * 2.1 * (1 - Math.exp(-t * 1.4));
-      const grow = 0.35 + 0.65 * Math.min(1, t / 0.35), fade = 1 - smooth(life - 0.9, life, t);
+      // Smoke: it billows out of the fire once that has popped (before, it hid the fire's core),
+      // thrown out fast, slowing, rising; then shrinks away at the end. The bomb's skirt rolls
+      // out farther along the ground, growing; its column rises out of the fire, each puff after
+      // the last, the top ones bigger (the cap). A ceiling spreads what would rise through it.
+      const late = 0.1 * fireLife / FIRE_LIFE, u0 = t - late;
+      if (u0 <= 0) continue;
+      const out = R * 1.05 * (1 - Math.exp(-t * 3.5)), rise = 40 * t, roll = R * 2.1 * (1 - Math.exp(-t * 1.4));
+      const grow = smooth(0, 4 * late, u0), fade = 1 - smooth(life - 0.9, life, t), top = this.top[k];
       for (let i = 0; i < this.puffs[k]; i++) {
         const q = k * MAX_PUFFS + i, o = q * 3, kind = this.kind[q];
         // (the puff's size and place picked by kind into P: doubles through branches box)
@@ -187,29 +215,35 @@ export class Blasts extends EffectDraws {
         if (kind === P_BURST) {
           P[1] = x + this.dir[o] * out;
           P[2] = y + this.dir[o + 1] * out;
-          P[3] = z - R * 0.15 + this.dir[o + 2] * out + rise;
+          P[3] = z - R * 0.1 + this.dir[o + 2] * out + rise;
         } else if (kind === P_SKIRT) {
-          P[0] *= 0.5 + 0.3 * Math.min(1, t / 2);
+          P[0] *= 0.42 + 0.23 * Math.min(1, t / 2);
           P[1] = x + this.dir[o] * roll;
           P[2] = y + this.dir[o + 1] * roll;
           P[3] = z - R * 0.3 + P[0] * 0.5 + this.dir[o + 2] * roll;
         } else {
-          const c = i - PUFFS - SKIRT, u = t - 0.12 * c, spread = R * 0.12 * c * (c > COLUMN - 3 ? 1 : 0.2);
+          const c = i - PUFFS - SKIRT, u = u0 - 0.12 * c, spread = R * 0.12 * c * (c > COLUMN - 3 ? 1 : 0.2);
           if (u <= 0) continue;
-          P[0] *= Math.min(1, u / 0.5);
+          P[0] *= 0.77 * Math.min(1, u / 0.5);
           P[1] = x + this.dir[o] * spread;
           P[2] = y + this.dir[o + 1] * spread;
           P[3] = z + R * (0.5 + 0.55 * c) * (1 - Math.exp(-u * 0.9));
         }
-        if (P[0] < 1) continue;
+        if (P[0] < R * 0.07) continue; // (smaller, only its ink is left: a black speck)
+        const over = P[3] + P[0] * 0.8 - top;
+        if (over > 0) {
+          P[1] += this.dir[o] * over * 0.6;
+          P[2] += this.dir[o + 1] * over * 0.6;
+          P[3] -= over;
+        }
+        // Facing the camera like the fire, each turned its own way and slowly rolling.
+        const a = this.turn[q] + (i & 1 ? 0.35 : -0.35) * t, c = Math.cos(a) * P[0], s = Math.sin(a) * P[0], d = P[0];
         const m = this.model[this.n];
-        m.fill(0);
-        m[0] = m[5] = m[10] = P[0];
-        m[15] = 1;
-        m[12] = P[1];
-        m[13] = P[2];
-        m[14] = P[3];
-        this.push(this.puff[i & 1], k, 0);
+        m[0] = rx * c + ux * s; m[1] = ry * c + uy * s; m[2] = rz * c + uz * s; m[3] = 0;
+        m[4] = -bx * d; m[5] = -by * d; m[6] = -(bz + 0.25) * d; m[7] = 0; // (leaning up: shade under it only)
+        m[8] = ux * c - rx * s; m[9] = uy * c - ry * s; m[10] = uz * c - rz * s; m[11] = 0;
+        m[12] = P[1]; m[13] = P[2]; m[14] = P[3]; m[15] = 1;
+        this.push(this.puff[i % this.puff.length], k, 0);
       }
     }
     super.drawFirst(viewProj);

@@ -9,7 +9,9 @@ import {
 } from '../client/gl/shaders.js';
 import { FlashLights, MAX_FLASHES } from '../client/gl/flashes.js';
 import { EffectDraws } from '../client/gl/skinned.js';
-import { boxWorld } from './worlds.js';
+import { Blasts } from '../client/gl/blast.js';
+import { clock } from '../client/clock.js';
+import { boxWorld, BIG } from './worlds.js';
 import { fullLight, cloudNoise } from '../client/gl/renderer.js';
 import { buildMapMesh, VERTEX_STRIDE, Atlas, ATLAS_MAX_H } from '../client/mapmesh.js';
 import { parseBSP } from '../shared/bsp.js';
@@ -292,6 +294,32 @@ Deno.test('comic: effects in sight are drawn before the world, the rest after it
   d.drawFirst(view);
   d.draw(view);
   assert.deepEqual(drawn, [300, 400, 350, 380]);
+});
+
+Deno.test("comic: an explosion's fire pops before its smoke, which stays under the ceiling", () => {
+  const gl = new Proxy({}, { get: () => () => 1 }), eye = new Float32Array([0, 0, 1, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1]);
+  const b = new Blasts(gl, eye), was = clock.fx, top = 150;
+  b.world = boxWorld([{ min: [-BIG, -BIG, top], max: [BIG, BIG, BIG] }]);
+  b.renderer = { begin() {}, end() {}, draw() {} };
+  const at = (t) => {
+    clock.fx = t;
+    b.drawFirst(eye);
+    let smoke = 0, high = -Infinity;
+    for (let i = 0; i < b.n; i++) {
+      if (b.emissive[i]) continue;
+      smoke++;
+      high = Math.max(high, b.model[i][14]);
+    }
+    return [b.n - smoke, smoke, high];
+  };
+  clock.fx = 0;
+  b.add(0, 0, 0, 1, null, true);
+  assert.deepEqual(at(0.1).slice(0, 2), [3, 0], 'the fire alone');
+  for (const t of [0.8, 2, 4]) {
+    const [, smoke, high] = at(t);
+    assert.ok(smoke > 0 && high < top, `${t} s: ${smoke} puffs, up to ${high}`);
+  }
+  clock.fx = was;
 });
 
 Deno.test('comic: glass takes its depth first, with the vertices and dots its color has', () => {
