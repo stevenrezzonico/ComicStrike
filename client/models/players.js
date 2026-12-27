@@ -239,11 +239,11 @@ function headWarp(face) {
   };
 }
 // The hostage's hair: the skull's shape, its lower edge a hairline, high over the forehead,
-// above the ears at the sides, down to the nape behind.
+// (higher on one side: a parting), above the ears at the sides, down to the nape behind.
 const hairSkull = headWarp(false);
 function hairWarp(p) {
   const [x, y, z] = hairSkull(p), u = x - 1;
-  const edge = 62.8 + 2.8 * smooth01((u + 2.4) / 2) + 0.8 * smooth01((u - 1.5) / 1.6);
+  const edge = 62.8 + 2.8 * smooth01((u + 2.4) / 2) + (1.4 + 0.45 * Math.max(-1, Math.min(1, y / 2.2))) * smooth01((u - 1.5) / 1.6);
   return [x, y, z < edge ? edge - (edge - z) * 0.08 : z];
 }
 
@@ -484,13 +484,13 @@ export function buildPlayer(team, helmet = false, level = LOD_NEAR, variant = 0)
   b.bone(B('head_0')).color(L.head).warp(headWarp(true)).push().translate(1, 0, 0)
     .lathe(coarse ? HEAD_PROFILE_FAR : HEAD_PROFILE, coarse ? sg(16) : 18).pop().warp();
   // Eyes on the face at x0 (its front at eye height): a white with a dark pupil, and a brow
-  // above, its inner end lower (a stern look).
-  const eyes = (z, x0, brow = 0.8) => {
+  // above, its inner end lower (a stern look; a negative tilt raises it: afraid).
+  const eyes = (z, x0, brow = 0.8, tilt = 12) => {
     if (coarse) return;
     for (const s of [-1, 1]) {
       b.color(EYE_WHITE).push().translate(x0 - 0.05, s * 1.15, z).scale(0.3, 0.52, 0.42).sphere(1, 8, 4).pop();
       b.color(EYE).push().translate(x0 + 0.15, s * 1.1, z).scale(0.12, 0.24, 0.3).sphere(1, 8, 4).pop();
-      b.color(BROW).push().translate(x0 + 0.05, s * 1.2, z + brow).rotate(0, 0, s * 12).box(0.3, 1.4, 0.3).pop();
+      b.color(BROW).push().translate(x0 + 0.05, s * 1.2, z + brow).rotate(0, 0, s * tilt).box(0.3, 1.4, 0.3).pop();
     }
   };
   if (fine) b.color(L.head).push().translate(4.9, 0, 63.75).rotate(-18, 0, 0).scale(0.55, 0.5, 0.8).sphere(1, 8, 4).pop(); // nose
@@ -504,7 +504,7 @@ export function buildPlayer(team, helmet = false, level = LOD_NEAR, variant = 0)
       }
       b.color(LIPS).box(0.25, 1.5, 0.22, 4.5, 0, 61.6); // the mouth
     }
-    eyes(65.1, 4.8);
+    eyes(65.1, 4.8, 0.95, -14);
   } else { // a face cover with an eye slit
     if (!kit) { // (the CT's slit and eyes are behind his goggles)
       b.color(skin).push().translate(4.3, 0, 64.9).scale(0.7, 2.7, 0.85).sphere(1, sg(12), coarse ? 3 : 6).pop();
