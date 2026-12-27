@@ -346,6 +346,12 @@ vec3 surface(uint mat, vec2 uv, vec2 fw, vec3 base, float seed, uint flags, inou
     if (!bar) dark = holes ? 0.6 : 0.2;
     return base * (bar ? 1.0 : holes ? 0.4 : 0.8);
   } else if (mat == 10u) { // WINDOW: dark pane, frame, two glints
+    if (v_col.a < 0.999) { // a pane to see through: a clear tint and a few short glints
+      vec2 q = fract(uv);
+      float s = q.x + q.y - 1.0;
+      bool glint = abs(q.x - q.y) < 0.4 && (abs(s) < 0.03 || abs(s - 0.09) < 0.012);
+      return glint ? vec3(0.8, 0.87, 0.92) : vec3(0.22, 0.3, 0.37);
+    }
     vec2 g = fract(uv * 2.0);
     float e = edge(g);
     if (e < 0.07) return base * 1.1;
@@ -353,12 +359,18 @@ vec3 surface(uint mat, vec2 uv, vec2 fw, vec3 base, float seed, uint flags, inou
     float d = g.x + g.y;
     if (abs(d - 0.9) < 0.07 || abs(d - 1.12) < 0.03) return vec3(0.86, 0.9, 0.94);
     return vec3(0.2, 0.22, 0.28);
-  } else if (mat == 11u) { // WATER: drifting contour lines
-    float n = vnoise(v_pos.xy * 0.012 + u_time * vec2(0.15, 0.1)) + 0.5 * vnoise(v_pos.yx * 0.03 - u_time * 0.2);
-    float c = fract(n * 4.0);
-    ink = 0.8 * line(c, 0.5, 0.04, fwidth(n * 4.0));
+  } else if (mat == 11u) { // WATER: drifting brush strokes, pale glints and a few darker ones
+    float a = vnoise(v_pos.xy * vec2(0.011, 0.016) + u_time * vec2(0.12, 0.08)) * 4.0;
+    float b = vnoise(v_pos.yx * 0.021 - u_time * 0.13), fa = fwidth(a), d = abs(fract(a) - 0.5);
+    // Pieces of a's contours: as wide as b is over (glints) or under (dark strokes) its middle.
+    vec2 w = 0.09 * clamp(vec2(b - 0.57, 0.36 - b) * 4.0, 0.0, 1.0);
+    vec2 k = (1.0 - smoothstep(w, w + fa, vec2(d))) * step(0.005, w) * (1.0 - smoothstep(0.2, 0.5, fa));
     dark = -1.0; // printed light: lightmaps under water are dark
-    return mix(base, vec3(0.55, 0.78, 0.84), 0.45);
+    // (by color: the shader is not told the liquid) slime keeps its green, lava glows
+    bool lava = base.r > 0.5 && base.b < 0.6 * base.r, slime = base.g > 1.5 * max(base.r, base.b);
+    base = lava ? vec3(0.96, 0.4, 0.07) : slime ? base * 1.25 : mix(base, vec3(0.55, 0.78, 0.84), 0.45);
+    base = mix(base, base * 0.78, k.y);
+    return mix(base, lava ? vec3(1.0, 0.86, 0.3) : slime ? vec3(0.8, 0.95, 0.5) : vec3(0.9, 0.97, 0.97), k.x);
   } else if (mat == 12u) { // TILE: grout
     vec2 b = uv * 4.0;
     ink = grid(b, vec2(0.03), fw * 4.0);
@@ -449,7 +461,9 @@ void main() {
     g |= G_SCREEN;
   }
   if ((flags & 256u) != 0u) g |= G_MOVING;
-  gbuffer(albedo, light, v_nrm, v_mat.w, v_w, g);
+  // (a map's water has a face up and one down in one place: with their own normals the ink drew
+  // a crease wherever the depth took one next to the other, patches of dark hatching)
+  gbuffer(albedo, light, mat == 11u ? abs(v_nrm) : v_nrm, v_mat.w, v_w, g);
 }`;
 
 // The opaque bulk of the world: WORLD_FS without a discard (see CUT).
@@ -498,15 +512,13 @@ void main() {
   gl_Position = vec4(p, 0.99999, 1.0); // just inside the far plane: fills only empty pixels
 }`;
 
-// A pale sky the composite screens with blue dots, thicker toward the zenith, and flat
-// white clouds (their own id, so they get an ink outline). The cloud noise is a tiling
-// texture made at load (cloudNoise in client/gl/renderer.js, CLOUD_PERIOD cells across):
-// one fetch, where two octaves of value noise (eight hashes a pixel) were a quarter of the
-// GPU frame on a map with a wide sky. Behind them the map's sun as a comic one (a disc with
-// a ring of spikes, its own id so it is outlined) where its light_environment puts it, and
-// a far silhouette round the horizon by the map's kind (BACKDROPS in client/gl/renderer.js:
-// dunes, a city's skyline, mountains), printed like a hazy wall with its own outline.
-export const CLOUD_PERIOD = 16;
+// A pale sky the composite screens with blue dots, thicker toward the zenith, and white
+// clouds (their own id, so they get an ink outline) with a flat shaded underside: cumulus
+// drawn into a texture at load (cloudMap in client/gl/renderer.js), one fetch a pixel. In
+// front of them the map's sun as a comic one (a disc with a ring of spikes, its own id so it
+// is outlined) where its light_environment puts it, and a far silhouette round the horizon,
+// two rows deep, by the map's kind (BACKDROPS in client/gl/renderer.js: dunes, a city's
+// skyline, mountains), printed like a hazy wall with its own outline.
 export const SKY_FS = `#version 300 es
 precision highp float;
 precision highp int;
@@ -521,10 +533,11 @@ const float PI = 3.14159265;
 float hashB(float n) { return fract(sin(n * 127.1) * 43758.5453); }
 // The silhouette's top at azimuth a (radians), in degrees over the horizon.
 float backdropTop(float a, float kind) {
-  if (kind < 1.5) return 1.4 + 1.3 * (0.5 + 0.5 * sin(a * 3.0 + 1.0)) + 0.8 * pow(sin(a * 7.0 + 2.0), 2.0);
-  if (kind < 2.5) { // blocks of towers, a few taller
-    float n = floor(a * 48.0 / (2.0 * PI)), h = hashB(n);
-    return 1.2 + 2.6 * h * h + (hashB(n + 91.0) > 0.86 ? 2.2 : 0.0);
+  if (kind < 1.5) return 1.4 + 1.3 * (0.5 + 0.5 * sin(a * 3.0 + 1.0)) + 0.4 - 0.4 * cos(a * 14.0 + 4.0);
+  if (kind < 2.5) { // blocks of towers, a few taller, some with a pitched roof or a mast
+    float x = a * 72.0 / (2.0 * PI), n = floor(x), h = hashB(mod(n, 72.0)), m = abs(x - n - 0.5);
+    float roof = h < 0.35 ? 1.6 * (0.5 - m) : h > 0.88 && m < 0.025 ? 1.3 : 0.0;
+    return 1.0 + 3.2 * h * h + roof;
   }
   return 1.0 + 3.6 * pow(abs(sin(a * 2.0 + 0.5)), 0.7) + 1.6 * pow(abs(sin(a * 5.0 + 1.3)), 0.9) +
     0.6 * abs(sin(a * 13.0 + 0.2));
@@ -532,18 +545,20 @@ float backdropTop(float a, float kind) {
 
 void main() {
   vec3 dir = normalize(v_dir);
-  float elev = degrees(asin(clamp(dir.z, -1.0, 1.0)));
-  if (u_backdrop.a > 0.5 && elev < backdropTop(atan(dir.y, dir.x), u_backdrop.a)) {
-    gbuffer(u_backdrop.rgb, 0.78, vec3(0.0, 0.0, 1.0), 4u, DEPTH_FAR, 0u);
-    return;
+  float elev = degrees(asin(clamp(dir.z, -1.0, 1.0))), az = atan(dir.y, dir.x);
+  if (u_backdrop.a > 0.5 && elev < 12.0) { // and a paler, taller row behind it
+    bool near = elev < backdropTop(az, u_backdrop.a);
+    if (near || elev < 0.6 + 1.4 * backdropTop(az + 2.0, u_backdrop.a)) {
+      gbuffer(near ? u_backdrop.rgb : mix(u_backdrop.rgb, vec3(0.86, 0.88, 0.87), 0.5), 0.82, vec3(0.0, 0.0, 1.0),
+        near ? 4u : 5u, DEPTH_FAR, 0u);
+      return;
+    }
   }
-  // Clouds on a dome rather than a plane: the lookup stays bounded at the horizon.
-  vec2 p = dir.xy / max(dir.z + 0.3, 0.05) * 1.6 + u_time * 0.01;
-  float n = texture(u_clouds, p / ${CLOUD_PERIOD}.0).r;
-  // Where one pixel spans a whole noise cell the shapes would alias and shimmer.
-  float footprint = length(fwidth(p)) * 2.7;
-  bool cloud = n > 0.66 && footprint < 0.5 && dir.z > 0.02;
-  float dark = cloud ? 0.0 : clamp(0.06 + dir.z * 0.55, 0.03, 0.42);
+  // Clouds by azimuth and Mercator height: upright, whole at the horizon, none overhead (a
+  // circle of the sky there is a line of the map). They drift round, a degree in 10 s.
+  vec2 n = texture(u_clouds, vec2(az + u_time * 0.0017, 2.0 * atanh(clamp(dir.z, 0.0, 0.9))) / PI).rg;
+  bool cloud = n.r > 0.5 && dir.z > 0.02 && dir.z < 0.9;
+  float dark = cloud ? (n.g > 0.5 ? 0.0 : 0.36) : clamp(0.06 + dir.z * 0.55, 0.03, 0.42);
   // The sun: a disc 3.5 degrees round with twelve spikes out to 6.5, in front of the clouds.
   float c = dot(dir, u_sun);
   if (c > 0.99) {

@@ -5,12 +5,11 @@
 import assert from 'node:assert/strict';
 import {
   GBUFFER_SHADERS, WORLD_VS, WORLD_FS, WORLD_SOLID_FS, GLASS_VS, GLASS_DOTS_FS, DECAL_FS, SHADOW_FS, COMPOSITE_FS, INK_FS, INK_CELL_FS, INK_MASK_FS, INK_TILE, INK_CELL, INK_REACH, G_FLAGS,
-  CLOUD_PERIOD,
 } from '../client/gl/shaders.js';
 import { FlashLights, MAX_FLASHES } from '../client/gl/flashes.js';
 import { EffectDraws } from '../client/gl/skinned.js';
 import { boxWorld } from './worlds.js';
-import { fullLight, cloudNoise } from '../client/gl/renderer.js';
+import { fullLight, cloudMap } from '../client/gl/renderer.js';
 import { buildMapMesh, VERTEX_STRIDE, Atlas, ATLAS_MAX_H } from '../client/mapmesh.js';
 import { parseBSP } from '../shared/bsp.js';
 import { box } from '../shared/bspwriter.js';
@@ -212,22 +211,23 @@ Deno.test({ name: 'comic: alpha-tested faces draw apart; the opaque bulk never d
   for (let i = mesh.opaqueCount; i < mesh.opaqueCount + mesh.cutoutCount; i++) assert.ok(cut(i), 'alpha-tested range');
 } });
 
-Deno.test('comic: the sky cloud noise tiles and has the clouds and the gaps the shader had', () => {
-  const size = 128;
-  const n = cloudNoise(size, CLOUD_PERIOD);
-  assert.equal(n.length, size * size);
-  assert.deepEqual(cloudNoise(size, CLOUD_PERIOD), n, 'deterministic');
-  // Tiling: the texture's edges continue into each other (a cell is size / period texels,
-  // the lattice wraps), so neighbors across the seam differ as little as neighbors inside.
-  let seam = 0, inside = 0;
-  for (let i = 0; i < size; i++) {
-    seam += Math.abs(n[i * size] - n[i * size + size - 1]) + Math.abs(n[i] - n[(size - 1) * size + i]);
-    inside += Math.abs(n[i * size + 1] - n[i * size + 2]) + Math.abs(n[size + i] - n[2 * size + i]);
+Deno.test('comic: the sky cloud map wraps round and has whole clouds with a lit top and a shaded base', () => {
+  const w = 1024, h = 512, n = cloudMap(), at = (x, y, k = 0) => n[(y * w + x) * 2 + k];
+  assert.equal(n.length, w * h * 2);
+  assert.deepEqual(cloudMap(), n, 'deterministic');
+  let cloud = 0, lit = 0;
+  for (let y = 0; y < h; y++) {
+    assert.ok(Math.abs(at(0, y) - at(w - 1, y)) < 40, `a seam at row ${y}`);
+    for (let x = 0; x < w; x++) {
+      if (at(x, y) <= 127) continue;
+      cloud++;
+      if (at(x, y, 1) > 127) lit++;
+    }
   }
-  assert.ok(seam < inside * 1.5, `seam ${seam} inside ${inside}`);
-  // Clouds where n > 0.66 (SKY_FS): some, not most.
-  const cloud = n.filter((v) => v > 0.66 * 255).length / n.length;
-  assert.ok(cloud > 0.05 && cloud < 0.4, `cloud share ${cloud}`);
+  // Nothing on the first and last rows (the horizon, and SKY_FS stops at sin 0.9 = row 479).
+  for (let x = 0; x < w; x++) assert.ok(at(x, 5) < 128 && at(x, 475) < 128);
+  assert.ok(cloud / (w * h) > 0.05 && cloud / (w * h) < 0.3, `cloud share ${cloud / (w * h)}`);
+  assert.ok(lit / cloud > 0.6 && lit / cloud < 0.95, `lit share ${lit / cloud}`);
 });
 
 // A crafted map's faces can each ask for a 256 x 256 lightmap rectangle out of one block of
