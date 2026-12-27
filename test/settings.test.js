@@ -38,7 +38,7 @@ Deno.test('settings: a config of each version takes only the defaults changed af
     const { cv } = createConsole(() => {});
     assert.equal(cv.r_ink_lowres.number, 0, 'changed with version 3');
     assert.equal(cv.r_halftone.number, 1, 'chosen under version 2: kept');
-    assert.ok(store.get('comicstrike.config.cfg').startsWith('// ComicStrike config 4'), 'written back');
+    assert.ok(store.get('comicstrike.config.cfg').startsWith('// ComicStrike config 5'), 'written back');
   });
   const v3 = '// ComicStrike config 3 (host_writeconfig)\nr_ink_lowres "1"';
   withStorage({ 'comicstrike.config.cfg': v3 }, () => {
@@ -48,6 +48,12 @@ Deno.test('settings: a config of each version takes only the defaults changed af
   });
   withStorage({ 'comicstrike.config.cfg': '// ComicStrike config 4 (host_writeconfig)\nr_dynres "0"' }, () => {
     assert.equal(createConsole(() => {}).cv.r_dynres.number, 0, 'turned off since: kept');
+  });
+  withStorage({ 'comicstrike.config.cfg': '// ComicStrike config 4 (host_writeconfig)\nr_hidpi "0"' }, () => {
+    assert.equal(createConsole(() => {}).cv.r_hidpi.number, 1, 'on with version 5');
+  });
+  withStorage({ 'comicstrike.config.cfg': '// ComicStrike config 5 (host_writeconfig)\nr_hidpi "0"' }, () => {
+    assert.equal(createConsole(() => {}).cv.r_hidpi.number, 0, 'turned off since: kept');
   });
 });
 

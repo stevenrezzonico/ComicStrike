@@ -2173,7 +2173,7 @@ function draw(now, dt) {
   // r_hidpi: the screen's own pixels (up to 2 per page pixel) for crisp ink on high-DPI
   // screens; lines and dots keep their size (they scale with the canvas height).
   // r_dynres: the render scale (the scene's resolution under the full-resolution print)
-  // lower while frames come late, down to the canvas's own pixels.
+  // lower while frames come late, down to the page's pixels.
   const aspect = applyVideoSettings();
   renderer.zoom = 90 / clk.fov;
   renderer.begin();
@@ -2337,16 +2337,16 @@ function drawFirstPerson(now, dt, aspect, dead, inEyes) {
 // The video cvars into the renderer, sizing the canvas and the G-buffer; returns the aspect.
 function applyVideoSettings() {
   const most = cv.mat_viewportscale.number;
+  const pixels = cv.r_hidpi.bool ? Math.min(2, devicePixelRatio || 1) : 1;
   dynres.most = most;
-  dynres.min = Math.min(1, 1 / most); // never below the canvas's own pixels, whatever an older version remembered
+  dynres.min = Math.min(1, 1 / (most * pixels)); // never below the page's pixels: r_hidpi must not cost a weak GPU its 60 fps
   dynres.factor = Math.max(dynres.factor, dynres.min);
   renderer.maxPixels = cv.r_supersample_max.number * 1e6;
   renderer.style.aa = Math.round(cv.r_inkaa.number); // (before resize: the targets and the cap follow it)
   renderer.style.inkLow = cv.r_ink_lowres.bool;
   renderer.style.crisp = cv.r_crispshadows.bool;
   renderer.style.wallMarks = cv.r_comic.bool && cv.r_wallmarks.bool;
-  const aspect = renderer.resize(most * (cv.r_dynres.bool ? dynres.factor : 1),
-    cv.r_hidpi.bool ? Math.min(2, devicePixelRatio || 1) : 1);
+  const aspect = renderer.resize(most * (cv.r_dynres.bool ? dynres.factor : 1), pixels);
   const style = renderer.style;
   style.comic = cv.r_comic.bool;
   style.ink = cv.r_inkwidth.number;

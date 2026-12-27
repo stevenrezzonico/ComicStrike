@@ -12,12 +12,12 @@ const SETTLE_MS = 15000; // a load counts as survived once the game has run this
 // The render resolutions the step goes down through (mat_viewportscale).
 export const SCALE_STEPS = [8, 6, 4, 3, 2, 1.5, 1, 0.75, 0.5];
 
-// One step lighter: Sharp (r_hidpi, up to 4x the pixels) off first, else the render resolution
+// One step lighter: r_hidpi (up to 4x the pixels) off first, else the render resolution
 // to the next lower step. cv: the client cvars. Returns what changed, or '' (nothing left).
 export function lighterVideo(cv) {
   if (cv.r_hidpi.bool) {
     cv.r_hidpi.set(0);
-    return 'Sharp (high-DPI) is now off';
+    return 'Use every screen pixel is now off (Settings, Video)';
   }
   const s = cv.mat_viewportscale.number, to = SCALE_STEPS.find((v) => v < s - 1e-6);
   if (to === undefined) return '';

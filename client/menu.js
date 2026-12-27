@@ -53,7 +53,7 @@ const NOTES = {
   fps_max: 'Only matters with vsync off. 0 is no limit',
   fullscreen: 'Keeps Ctrl+W and other browser shortcuts in the game (Chrome, Edge)',
   r_lowlatency: 'Less mouse lag, may tear. Needs a reload',
-  r_hidpi: 'Sharper on high-DPI screens, and slower',
+  r_hidpi: 'Off is faster on high-DPI screens, and blurrier',
   m_rawinput: 'Ignores the mouse acceleration of the system',
 };
 export const PAGES = [

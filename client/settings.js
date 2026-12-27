@@ -13,12 +13,12 @@ const NEW_BINDS = ['messagemode', 'messagemode2', 'noclip', 'save_pos', 'load_po
 const SAVE_DELAY_MS = 500;
 // The config's first line carries its version; a config saved by an older version takes the
 // defaults changed since, once, as it loads (the first configs' header had no number: 1).
-const CONFIG_VERSION = 4;
+const CONFIG_VERSION = 5;
 const CONFIG_HEADER = `// ComicStrike config ${CONFIG_VERSION} (host_writeconfig)`;
 // The defaults that changed with each version. 3: the faster ink went off by default hours after
 // it went on (it made the edges crawl in motion). 4: the automatic resolution is on again, now
-// that it stops at the screen's own pixels.
-const CHANGED_DEFAULTS = { 2: 'r_halftone 0; r_crosshair_clearzone 0; r_dynres 0', 3: 'r_ink_lowres 0', 4: 'r_dynres 1' };
+// that it stops at the screen's own pixels. 5: every screen pixel is used.
+const CHANGED_DEFAULTS = { 2: 'r_halftone 0; r_crosshair_clearzone 0; r_dynres 0', 3: 'r_ink_lowres 0', 4: 'r_dynres 1', 5: 'r_hidpi 1' };
 
 export function createConsole(print) {
   const con = new Console(print);
@@ -108,8 +108,8 @@ export function createConsole(print) {
   add('r_ink_lowres', 0, 'Ink worked out once a screen pixel instead of once a scene pixel when the render resolution is 2 or more (a quarter of the ink pass at 2; the lines lose some of the smoothing supersampling gives; not with FXAA, SMAA or TAA)', 0, 1);
   add('mat_viewportscale', 2, 'Render resolution of the scene, relative to the window (the most r_dynres uses; over 1 supersamples: smoother edges and lines, for a strong GPU; capped by the GPU and r_supersample_max); the dots are always printed at the window resolution', 0.25, 8);
   add('r_supersample_max', 64, 'Supersampling: the most megapixels the scene is rendered at (the GPU memory it takes: ~15 bytes a pixel)', 1, 512);
-  add('r_dynres', 1, 'Automatic render resolution: takes supersampling (mat_viewportscale over 1) away while the GPU cannot keep 60 fps, never below the screen\'s own pixels, and gives it back when it can', 0, 1);
-  add('r_hidpi', 0, 'Sharp: render at the screen pixel density on high-DPI screens (up to 2x; costs up to 4x the pixels)', 0, 1);
+  add('r_dynres', 1, 'Automatic render resolution: takes supersampling (mat_viewportscale over 1) away while the GPU cannot keep 60 fps, never below the page\'s pixels, and gives it back when it can', 0, 1);
+  add('r_hidpi', 1, 'Sharp: render at the screen pixel density on high-DPI screens (up to 2x; costs up to 4x the pixels)', 0, 1);
   add('r_lowlatency', 1, 'Low-latency display: frames go to the screen without the browser compositor (a frame less of mouse lag where the browser allows it; 0 if it tears during fast turns; takes effect on reload)', 0, 1);
   add('fullscreen', 0, 'Fullscreen while playing: the page fills the screen when it takes the mouse; in Chrome and Edge the keyboard is locked too, so Ctrl+W, Ctrl+T and Alt+Tab stay in the game (hold Escape 2 s to leave)', 0, 1);
   // Gamepads (client/gamepad.js).

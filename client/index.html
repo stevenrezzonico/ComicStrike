@@ -28,7 +28,7 @@
     transform: rotate(90deg) translateY(-100%); --vw: 1dvh; --vh: 1dvw;
     --safe-t: env(safe-area-inset-right, 0px); --safe-r: env(safe-area-inset-bottom, 0px);
     --safe-b: env(safe-area-inset-left, 0px); --safe-l: env(safe-area-inset-top, 0px); }
-  #view { display: block; width: 100%; height: 100%; image-rendering: pixelated; touch-action: none; }
+  #view { display: block; width: 100%; height: 100%; touch-action: none; }
   /* The pause button, on devices without a Pointer Lock API (a tablet: no Escape key): small,
      at the top beside the round bar (its width in --roundbar-w, kept by main.js). */
   #pausebtn { position: fixed; left: calc(50% + var(--roundbar-w, 0px) / 2 + 10px); top: 10px; display: none;
@@ -371,7 +371,7 @@
   /* Our death: a comic panel (client/deathpanel.js). The view tilts inside a frame of
      paper and ink, focus lines rush in, a big word bursts, a narration box names the killer. */
   #view { transition: transform 0.45s cubic-bezier(0.2, 1.4, 0.4, 1); }
-  body.dying #view { transform: rotate(-3deg) scale(1.12); image-rendering: auto; }
+  body.dying #view { transform: rotate(-3deg) scale(1.12); }
   body.dying #death, body.nohud #deathpanel, body.dying .hud, body.dying #hud-money, body.dying #hud-bomb,
   body.dying #radar, body.dying #roundbar, body.dying #targetid, body.dying #killfeed, body.dying #chat { display: none !important; }
   #deathpanel { position: fixed; inset: 0; pointer-events: none; visibility: hidden; overflow: hidden; }

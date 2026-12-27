@@ -116,7 +116,7 @@ Deno.test('lighter video: Sharp off first, then the render resolution one step d
     },
   });
   const cv = { r_hidpi: cvar(1), mat_viewportscale: cvar(2) };
-  assert.match(lighterVideo(cv), /Sharp/);
+  assert.match(lighterVideo(cv), /every screen pixel/);
   assert.equal(cv.r_hidpi.number, 0);
   assert.equal(cv.mat_viewportscale.number, 2);
   assert.match(lighterVideo(cv), /1\.5x/);
