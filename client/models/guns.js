@@ -8,7 +8,7 @@
 // magazine, so reloads can drop it) and GUN_BOLT (slide, bolt, pump). Each model also
 // reports the points hands and effects need (see buildGun).
 
-import { MeshBuilder, FINISH, finish, shade } from '../gl/meshkit.js';
+import { MeshBuilder, FINISH, MESH_STRIDE, finish, shade } from '../gl/meshkit.js';
 import { WEAPONS } from '../../shared/weapons.js';
 
 export const GUN_ROOT = 0;
@@ -617,7 +617,7 @@ function buildTaser(b) {
 }
 
 function buildKnife(b) {
-  b.color(BLACK).box(4.4, 1, 1.2, 0.6, 0, 0); // handle
+  tube(b, -1.6, 2.8, 0.58, 0, POLY, 10); // handle (round: a flat one took white shine bars)
   b.color(DARK).box(0.5, 1.2, 1.9, 3, 0, 0.1); // guard
   b.color(STEEL).extrude([[3.3, 0.55], [9.5, 0.55], [11.4, 0.1], [10.2, -0.55], [3.3, -0.55]], 0.25); // blade
   return { muzzle: [11.4, 0, 0], support: null }; // one-handed
@@ -680,6 +680,41 @@ export function buildDefuser() {
   return b.build();
 }
 
+// Dark parts painted lighter where they face straight up, as a comic artist lights a black gun. The lighter color
+// keeps the part's ink id (SKINNED_VS: 7 r + 13 g + 29 b, modulo 127), or the print would draw a line along every edge.
+const TOP_LIGHT = 1.45, TOP_BELOW = 115; // (of 255: lighter parts read without it)
+const inkSum = (r, g, b) => 7 * r + 13 * g + 29 * b;
+export function lightTops(built) {
+  const u8 = new Uint8Array(built.data), i8 = new Int8Array(built.data), tops = new Map();
+  for (let v = 0; v < built.count; v++) {
+    const o = v * MESH_STRIDE + 16, r = u8[o], g = u8[o + 1], b = u8[o + 2];
+    if (i8[o - 2] < 126 || Math.max(r, g, b) > TOP_BELOW || u8[o + 3] === FINISH.WOOD) continue;
+    const key = r << 16 | g << 8 | b;
+    let top = tops.get(key);
+    if (top === undefined) tops.set(key, (top = topColor(r, g, b)));
+    u8[o] = top >> 16, u8[o + 1] = top >> 8 & 255, u8[o + 2] = top & 255;
+  }
+  return built;
+}
+
+// The color nearest to (r, g, b) * TOP_LIGHT with the same ink id, packed.
+function topColor(r, g, b) {
+  const id = inkSum(r, g, b) % 127, R = Math.round(r * TOP_LIGHT), G = Math.round(g * TOP_LIGHT), B = Math.round(b * TOP_LIGHT);
+  let best = Infinity, top = 0;
+  for (let x = -6; x <= 6; x++) {
+    for (let y = -6; y <= 6; y++) {
+      for (let z = -6; z <= 6; z++) {
+        const d = x * x + y * y + z * z;
+        if (d < best && R + x >= 0 && G + y >= 0 && B + z >= 0 && inkSum(R + x, G + y, B + z) % 127 === id) {
+          best = d;
+          top = (R + x) << 16 | (G + y) << 8 | (B + z);
+        }
+      }
+    }
+  }
+  return top;
+}
+
 // Builds the model of weapon `name` (shared/weapons.js names; opts.noSilencer: the
 // M4A1-S / USP-S with their silencer off): { mesh, muzzle, support, grasp, bodyR,
 // mag, magDir, bolt, pump, port, cylinder }, points in the gun frame: the muzzle; the off
@@ -728,7 +763,7 @@ export function buildGun(name, opts = {}) {
     }
   }
   return {
-    mesh: b.build(), muzzle: pts.muzzle, support: pts.support, grasp: pts.grasp || null, gripR: pts.gripR || 0,
+    mesh: lightTops(b.build()), muzzle: pts.muzzle, support: pts.support, grasp: pts.grasp || null, gripR: pts.gripR || 0,
     bodyR: pts.bodyR || 0,
     mag: pts.mag || null, magDir: pts.magDir || null,
     bolt: pts.bolt || null, pump: !!pts.pump, port: pts.port || null, cylinder: pts.cylinder || null,

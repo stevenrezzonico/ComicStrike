@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { buildGun, buildAllGuns, buildDefuser, GUN_ROOT, GUN_MAG, GUN_BOLT } from '../client/models/guns.js';
+import { buildGun, buildAllGuns, buildDefuser, lightTops, GUN_ROOT, GUN_MAG, GUN_BOLT } from '../client/models/guns.js';
 import { WEAPONS } from '../shared/weapons.js';
-import { MESH_STRIDE } from '../client/gl/meshkit.js';
+import { MeshBuilder, FINISH, MESH_STRIDE, finish } from '../client/gl/meshkit.js';
 import { buildFlash } from '../client/gl/gunmeshes.js';
 import { buildBurst, buildPuff } from '../client/gl/blast.js';
 import { buildFlame, buildPool, buildSmokeCloud } from '../client/gl/grenadefx.js';
@@ -194,4 +194,21 @@ Deno.test('guns: hands find the magazine, the bolt or pump and the loading port 
   // Grips rake back: the bottom of a pistol grip is behind its top.
   const glock = buildGun('glock');
   assert.ok(glock.mag[0] < -0.5 && glock.magDir[0] < 0);
+});
+
+Deno.test('gun tops: the lighter paint keeps every corner\'s ink id, its shape, and leaves wood and light parts alone', () => {
+  const id = (u, o) => (u[o] * 7 + u[o + 1] * 13 + u[o + 2] * 29) % 127;
+  const lathe = () => new MeshBuilder().bevel(0.1).color(finish([0.17, 0.18, 0.205], FINISH.METAL)).box(4, 1, 1)
+    .color(finish([0.34, 0.19, 0.1], FINISH.WOOD)).box(1, 1, 1, 0, 0, 3).color([0.55, 0.57, 0.6]).box(1, 1, 1, 0, 0, 6).build();
+  const a = lathe(), b = lightTops(lathe()), ua = new Uint8Array(a.data), ub = new Uint8Array(b.data);
+  let painted = 0;
+  for (let o = 0; o < ua.length; o += MESH_STRIDE) {
+    assert.equal(id(ub, o + 16), id(ua, o + 16));
+    const changed = [16, 17, 18].some((c) => ua[o + c] !== ub[o + c]);
+    for (let c = 0; c < MESH_STRIDE; c++) if (c < 16 || c > 18) assert.equal(ub[o + c], ua[o + c]);
+    if (!changed) continue;
+    painted++;
+    assert.ok(new Float32Array(a.data)[o / 4 + 2] < 1 && ub[o + 16] > ua[o + 16], 'only the dark box, lighter');
+  }
+  assert.ok(painted >= 6, `${painted} corners`);
 });
