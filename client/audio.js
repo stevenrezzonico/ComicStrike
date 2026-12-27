@@ -15,8 +15,8 @@
 // (low noise [low-pass Hz, level, seconds]), boom (low sine [Hz, level, seconds] or null),
 // rise (s to swell in), tail (low rumble [seconds, level]). Pow and boom are played on the
 // horn wave (Sounds.horn): its overtones carry the big guns on small speakers, which play
-// nothing under ~200 Hz: on plain sines the AWP was quieter there than a pistol. Tuned by measuring rise time and spectral
-// centroid of offline renders, then by ear.
+// nothing under ~200 Hz: on plain sines the AWP was quieter there than a pistol. Tuned by
+// measuring rise time and spectral centroid of offline renders, then by ear.
 export const STEP_RANGE = 1300; // units: footsteps farther off are not heard
 
 export const GUN_SOUNDS = {
@@ -339,7 +339,8 @@ export class Sounds {
   // all game long, so it is quiet, dark and never quite the same twice: a heel and a toe
   // scuff (two low noise puffs 30-50 ms apart, each swelling in over ~20 ms; a sharp start
   // sounds like a hammer) and no repeated note, which is what tires the ear. Wood adds a
-  // hollow knock, metal a ring, sand and dirt a longer, softer brush. `stepVolume` is the snd_footstep_volume cvar.
+  // hollow knock, metal a ring, sand and dirt a longer, softer
+  // brush. `stepVolume` is the snd_footstep_volume cvar.
   step(kind, x = null, y = 0, z = 0, volume = 1) {
     const v = this.voice(x, y, z, volume * this.stepVolume * 0.45, 220, STEP_RANGE);
     if (!v) return;
@@ -381,8 +382,8 @@ export class Sounds {
     }
   }
 
-  // Landing from a jump or fall at (x, y, z) (null: ours), heard as far as a step; in water (`kind` 'water' / 'wade') a big splash over a
-  // low "whoomp" falling 160 -> 60 Hz.
+  // Landing from a jump or fall at (x, y, z) (null: ours), heard as far as a step; in
+  // water (`kind` 'water' / 'wade') a big splash over a low "whoomp" falling 160 -> 60 Hz.
   land(volume = 1, kind = 'hard', x = null, y = 0, z = 0) {
     const v = this.voice(x, y, z, volume * (x === null ? 0.5 : 0.3 * this.stepVolume), 220, STEP_RANGE);
     if (!v) return;
