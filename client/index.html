@@ -199,11 +199,10 @@
   #chat div { padding: 3px 9px 2px; background: var(--paper); color: var(--ink); border: 2px solid var(--ink);
     box-shadow: 3px 3px 0 var(--ink); word-break: break-word; animation: chatfade 12s linear forwards; }
   #chat.typing div { animation: none; }
-  #chat b { font-family: var(--display); font-weight: 400; letter-spacing: 0.04em; -webkit-text-stroke: 0.6px var(--ink);
-    paint-order: stroke fill; }
-  #chat .t { color: var(--t); }
-  #chat .ct { color: var(--ct); }
-  #chat .spec, #chat .console { color: #6d665c; -webkit-text-stroke: 0; }
+  #chat b { font-family: var(--display); font-weight: 400; letter-spacing: 0.04em; }
+  #chat .t { color: var(--red); } /* (the pale team colors of the dark strips do not read on paper) */
+  #chat .ct { color: var(--blue); }
+  #chat .spec, #chat .console { color: #6d665c; }
   @keyframes chatfade { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
   #chatline { position: fixed; left: 20px; bottom: 76px; display: none; align-items: center; gap: 8px;
     width: min(560px, calc(60 * var(--vw))); padding: 4px 8px; background: var(--paper-hi); border: 3px solid var(--ink);
