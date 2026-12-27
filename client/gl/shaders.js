@@ -502,15 +502,13 @@ void main() {
   gl_Position = vec4(p, 0.99999, 1.0); // just inside the far plane: fills only empty pixels
 }`;
 
-// A pale sky the composite screens with blue dots, thicker toward the zenith, and flat
-// white clouds (their own id, so they get an ink outline). The cloud noise is a tiling
-// texture made at load (cloudNoise in client/gl/renderer.js, CLOUD_PERIOD cells across):
-// one fetch, where two octaves of value noise (eight hashes a pixel) were a quarter of the
-// GPU frame on a map with a wide sky. Behind them the map's sun as a comic one (a disc with
-// a ring of spikes, its own id so it is outlined) where its light_environment puts it, and
+// A pale sky the composite screens with blue dots, thicker toward the zenith, and white
+// clouds (their own id, so they get an ink outline) with a flat shaded underside: cumulus
+// drawn into a texture at load (cloudMap in client/gl/renderer.js), one fetch a pixel. In
+// front of them the map's sun as a comic one (a disc with a ring of spikes, its own id so it
+// is outlined) where its light_environment puts it, and
 // a far silhouette round the horizon by the map's kind (BACKDROPS in client/gl/renderer.js:
 // dunes, a city's skyline, mountains), printed like a hazy wall with its own outline.
-export const CLOUD_PERIOD = 16;
 export const SKY_FS = `#version 300 es
 precision highp float;
 precision highp int;
@@ -525,7 +523,7 @@ const float PI = 3.14159265;
 float hashB(float n) { return fract(sin(n * 127.1) * 43758.5453); }
 // The silhouette's top at azimuth a (radians), in degrees over the horizon.
 float backdropTop(float a, float kind) {
-  if (kind < 1.5) return 1.4 + 1.3 * (0.5 + 0.5 * sin(a * 3.0 + 1.0)) + 0.8 * pow(sin(a * 7.0 + 2.0), 2.0);
+  if (kind < 1.5) return 1.4 + 1.3 * (0.5 + 0.5 * sin(a * 3.0 + 1.0)) + 0.4 - 0.4 * cos(a * 14.0 + 4.0);
   if (kind < 2.5) { // blocks of towers, a few taller
     float n = floor(a * 48.0 / (2.0 * PI)), h = hashB(n);
     return 1.2 + 2.6 * h * h + (hashB(n + 91.0) > 0.86 ? 2.2 : 0.0);
@@ -536,18 +534,16 @@ float backdropTop(float a, float kind) {
 
 void main() {
   vec3 dir = normalize(v_dir);
-  float elev = degrees(asin(clamp(dir.z, -1.0, 1.0)));
-  if (u_backdrop.a > 0.5 && elev < backdropTop(atan(dir.y, dir.x), u_backdrop.a)) {
+  float elev = degrees(asin(clamp(dir.z, -1.0, 1.0))), az = atan(dir.y, dir.x);
+  if (u_backdrop.a > 0.5 && elev < backdropTop(az, u_backdrop.a)) {
     gbuffer(u_backdrop.rgb, 0.78, vec3(0.0, 0.0, 1.0), 4u, DEPTH_FAR, 0u);
     return;
   }
-  // Clouds on a dome rather than a plane: the lookup stays bounded at the horizon.
-  vec2 p = dir.xy / max(dir.z + 0.3, 0.05) * 1.6 + u_time * 0.01;
-  float n = texture(u_clouds, p / ${CLOUD_PERIOD}.0).r;
-  // Where one pixel spans a whole noise cell the shapes would alias and shimmer.
-  float footprint = length(fwidth(p)) * 2.7;
-  bool cloud = n > 0.66 && footprint < 0.5 && dir.z > 0.02;
-  float dark = cloud ? 0.0 : clamp(0.06 + dir.z * 0.55, 0.03, 0.42);
+  // Clouds by azimuth and Mercator height: upright, whole at the horizon, none overhead (a
+  // circle of the sky there is a line of the map). They drift round, a degree in 10 s.
+  vec2 n = texture(u_clouds, vec2(az + u_time * 0.0017, 2.0 * atanh(clamp(dir.z, 0.0, 0.9))) / PI).rg;
+  bool cloud = n.r > 0.5 && dir.z > 0.02 && dir.z < 0.9;
+  float dark = cloud ? (n.g > 0.5 ? 0.0 : 0.36) : clamp(0.06 + dir.z * 0.55, 0.03, 0.42);
   // The sun: a disc 3.5 degrees round with twelve spikes out to 6.5, in front of the clouds.
   float c = dot(dir, u_sun);
   if (c > 0.99) {

@@ -6,7 +6,6 @@
 
 import {
   WORLD_VS, WORLD_FS, WORLD_SOLID_FS, GLASS_VS, GLASS_DEPTH_FS, GLASS_DOTS_FS, SKY_MESH_VS, SKY_FILL_VS, SKY_FS, COMPOSITE_VS, COMPOSITE_FS, INK_FS, INK_VS, INK_CELL_FS, INK_MASK_FS, INK_REACH,
-  CLOUD_PERIOD,
 } from './shaders.js';
 import { VERTEX_STRIDE } from '../mapmesh.js';
 import { withOriginalColor } from '../texcolors.js';
@@ -48,7 +47,7 @@ const WATER_SIGHT = 160;
 const WATER_LIGHT = 0.45; // the water's tone: its brightest channel at least this
 const SLIME_FOG = [0.36, 0.5, 0.14, 80, VIEW_TINT];
 const LAVA_FOG = [0.92, 0.42, 0.1, 40, VIEW_TINT];
-const CLOUD_TEX_SIZE = 512; // the sky's cloud noise (cloudNoise): CLOUD_PERIOD cells across
+const CLOUD_W = 1024, CLOUD_H = 512; // the sky's cloud map (cloudMap)
 
 // A map's env_fog (CS:CZ's, the css_ ports and de_cache): [r, g, b, density] (0..1 colors) or
 // null. Its startdist / enddist are left out: GoldSrc's fog is GL_EXP2 by density alone.
@@ -115,12 +114,11 @@ export class Renderer {
     const skyUniforms = ['u_eye', 'u_horizon', 'u_time', 'u_clouds', 'u_sun', 'u_backdrop'];
     this.skyMesh = program(gl, SKY_MESH_VS, SKY_FS, ['u_viewProj', ...skyUniforms]);
     this.skyFill = program(gl, SKY_FILL_VS, SKY_FS, ['u_invViewProj', ...skyUniforms]);
-    // The clouds' tiling noise, on unit 1 for the sky (the lightmap keeps unit 0).
+    // The clouds' map, on unit 1 for the sky (the lightmap keeps unit 0).
     this.cloudTex = gl.createTexture();
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.cloudTex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, CLOUD_TEX_SIZE, CLOUD_TEX_SIZE, 0, gl.RED, gl.UNSIGNED_BYTE,
-      cloudNoise(CLOUD_TEX_SIZE, CLOUD_PERIOD));
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, CLOUD_W, CLOUD_H, 0, gl.RG, gl.UNSIGNED_BYTE, cloudMap());
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
@@ -663,34 +661,44 @@ export function backdropOf(name = '') {
   return BACKDROPS.find((b) => b.words.some((w) => n.includes(w))) || null;
 }
 
-// The sky's cloud noise (SKY_FS): two octaves of value noise, the same shape the shader
-// computed per pixel, as `size` x `size` bytes that tile every `period` cells (the second
-// octave at three cells per cell, so it tiles too). Deterministic.
-export function cloudNoise(size, period) {
-  const hash = (x, y) => { // a lattice value in 0..1 from its wrapped cell
-    let h = ((x * 374761393) ^ (y * 668265263)) >>> 0;
-    h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
-    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+// The sky's clouds (SKY_FS), drawn at load: cumulus of round puffs on a flat base, [middle,
+// base, half width] in texels, small ones low over the horizon, big ones above. The map wraps
+// round half the horizon (CLOUD_W texels) and is conformal (Mercator), so a circle here is a
+// circle in the sky. Two distances a texel, 0.5 on the edge, CLOUD_EDGE texels either way: the
+// cloud's outline, and its sunlit part (the same puffs smaller and raised, so the underside
+// keeps a scalloped band of shade).
+const CLOUDS = [
+  [60, 30, 46], [240, 22, 26], [560, 32, 34], [735, 22, 52], [905, 40, 24],
+  [170, 118, 58], [480, 84, 40], [845, 132, 70],
+  [320, 222, 92], [660, 262, 54], [975, 238, 78], [560, 392, 66],
+];
+const CLOUD_EDGE = 6;
+export function cloudMap(w = CLOUD_W, h = CLOUD_H) {
+  const d = new Float32Array(w * h * 2).fill(-CLOUD_EDGE);
+  let seed = 11;
+  const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const puff = (k, base, x, y, r) => {
+    const R = r + CLOUD_EDGE;
+    for (let j = Math.max(0, Math.ceil(y - R)); j <= Math.min(h - 1, y + R); j++) {
+      for (let i = Math.ceil(x - R); i <= x + R; i++) {
+        const at = (j * w + ((i % w) + w) % w) * 2 + k;
+        const v = Math.min(r - Math.sqrt((i - x) * (i - x) + (j - y) * (j - y)), j - base);
+        if (v > d[at]) d[at] = v;
+      }
+    }
   };
-  const value = (px, py, cells) => { // value noise, `cells` lattice cells across the texture
-    const x = px * cells, y = py * cells;
-    const i = Math.floor(x), j = Math.floor(y);
-    let fx = x - i, fy = y - j;
-    fx = fx * fx * (3 - 2 * fx);
-    fy = fy * fy * (3 - 2 * fy);
-    const w = (a, b) => hash(((a % cells) + cells) % cells, ((b % cells) + cells) % cells);
-    const top = w(i, j) + (w(i + 1, j) - w(i, j)) * fx;
-    const bottom = w(i, j + 1) + (w(i + 1, j + 1) - w(i, j + 1)) * fx;
-    return top + (bottom - top) * fy;
-  };
-  const out = new Uint8Array(size * size);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const px = x / size, py = y / size;
-      const n = value(px, py, period) * 0.65 + value(px + 0.37, py + 0.61, period * 3) * 0.35;
-      out[y * size + x] = Math.round(Math.min(1, Math.max(0, n)) * 255);
+  for (const [x, base, half] of CLOUDS) {
+    const n = 5 + Math.floor(rnd() * 3), lean = (rnd() - 0.5) * 0.9;
+    for (let i = 0; i < n + 2; i++) { // a row on the base, then two puffs on top of its middle
+      const top = i >= n, t = top ? lean + (i - n - 0.5) * 0.5 : i / (n - 1) * 2 - 1;
+      const r = half * (top ? 0.26 + 0.1 * rnd() : (0.17 + 0.2 * (1 - t * t)) * (0.85 + 0.35 * rnd()));
+      const px = x + t * half * 0.84, py = base + (top ? half * 0.46 : r * 0.6);
+      puff(0, base, px, py, r);
+      puff(1, base, px + r * 0.1, py + r * 0.4, r * 0.86);
     }
   }
+  const out = new Uint8Array(d.length);
+  for (let i = 0; i < d.length; i++) out[i] = Math.round(255 * Math.min(1, 0.5 + d[i] / (2 * CLOUD_EDGE)));
   return out;
 }
 
