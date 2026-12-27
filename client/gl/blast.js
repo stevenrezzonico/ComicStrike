@@ -36,7 +36,14 @@ const LAYERS = [
   { color: [0.8, 0.5, 0.08], r: 0.72, shrink: 0.36, lift: 0.06 },
   { color: [0.8, 0.76, 0.36], r: 0.42, shrink: 0.22, lift: 0.12 },
 ];
-const DRAWS = MAX_BLASTS * (LAYERS.length + MAX_PUFFS);
+// Other players' muzzle flashes: a star over the muzzle facing the camera, SHOT_R across to a
+// spike, up to SHOT_GROW times that from SHOT_NEAR units off on (it would be a few pixels).
+const MAX_SHOTS = 8;
+const SHOT_LIFE = 0.05; // s
+const SHOT_R = 6;
+const SHOT_NEAR = 350;
+const SHOT_GROW = 1.8;
+const DRAWS = MAX_BLASTS * (LAYERS.length + MAX_PUFFS) + MAX_SHOTS;
 const SMOKE = [0.94, 0.93, 0.89];
 const SMOKE_LIGHT = 1.35; // smoke is lit at least this much (the map's full light is about 1.1)
 const PUFF_SIDES = 40; // corners of a puff's outline
@@ -56,6 +63,16 @@ export function buildBurst(color, seed) {
     pts.push([Math.cos(a) * r, Math.sin(a) * r]);
   }
   return new MeshBuilder().color(color).extrude(pts, 0.04).build();
+}
+
+// A muzzle flash of radius 1 in the x-z plane: an orange star with a pale core nearer the camera.
+export function buildShot() {
+  const star = (n, r1, r2) => Array.from({ length: n * 2 }, (_, i) => {
+    const a = (i + 0.3) / n * Math.PI, r = i % 2 ? r2 : i % 4 ? r1 * 0.75 : r1;
+    return [Math.cos(a) * r, Math.sin(a) * r];
+  });
+  const b = new MeshBuilder().color([0.8, 0.56, 0.1]).extrude(star(8, 1, 0.45), 0.04);
+  return b.color([0.8, 0.77, 0.5]).push().translate(0, -0.06, 0).extrude(star(8, 0.52, 0.27), 0.04).pop().build();
 }
 
 // A smoke puff of radius about 1, drawn as a comic artist does: a scalloped outline (the edge
@@ -110,6 +127,13 @@ export class Blasts extends EffectDraws {
     this.turn = new Float32Array(MAX_BLASTS * MAX_PUFFS);
     this.top = new Float32Array(MAX_BLASTS); // z of the ceiling (or sky brush) over a blast
     this.up = new Trace();
+    this.shot = new SkinnedMesh(gl, buildShot());
+    this.shotGun = new Array(MAX_SHOTS).fill(null); // the gun's matrix (read every draw: it moves), its muzzle
+    this.shotAt = new Array(MAX_SHOTS).fill(null);
+    this.shotStart = new Float64Array(MAX_SHOTS).fill(-1e9); // clock.t (never in slow motion)
+    this.shotSpin = new Float32Array(MAX_SHOTS);
+    this.nextShot = 0;
+    this.white = new Float32Array([1, 1, 1]);
     this.next = 0;
     this.time = 0;
     this.lm = new Float32Array(3);
@@ -155,17 +179,28 @@ export class Blasts extends EffectDraws {
     }
   }
 
-  clear() {
-    this.start.fill(-1e9);
+  // A muzzle flash on the gun drawn with matrix `gun`, at its point `muzzle`.
+  fire(gun, muzzle) {
+    const k = this.nextShot;
+    this.nextShot = (k + 1) % MAX_SHOTS;
+    this.shotGun[k] = gun;
+    this.shotAt[k] = muzzle;
+    this.shotStart[k] = clock.t;
+    this.shotSpin[k] = Math.random() * Math.PI * 2;
   }
 
-  // Draw n: `mesh` for blast k, its matrix written by the caller. Each is an effect of its
+  clear() {
+    this.start.fill(-1e9);
+    this.shotStart.fill(-1e9);
+  }
+
+  // Draw n: `mesh` lit by `light`, its matrix written by the caller. Each is an effect of its
   // own to EffectDraws: the bomb's puffs spread round corners and through roofs, and drawn
   // first by a look at its middle alone, those behind walls were shaded for nothing.
-  push(mesh, k, emissive) {
+  push(mesh, light, emissive) {
     const n = this.n++, m = this.model[n];
     this.mesh[n] = mesh;
-    this.light[n].set(this.lit[k]);
+    this.light[n].set(light);
     this.emissive[n] = emissive;
     this.effect[n] = n;
     for (let c = 0; c < 3; c++) this.middle[n * 3 + c] = m[12 + c];
@@ -196,7 +231,7 @@ export class Blasts extends EffectDraws {
           m[4] = -bx * R; m[5] = -by * R; m[6] = -bz * R; m[7] = 0;
           m[8] = (ux * c - rx * s) * sc; m[9] = (uy * c - ry * s) * sc; m[10] = (uz * c - rz * s) * sc; m[11] = 0;
           m[12] = x + bx * R * L.lift; m[13] = y + by * R * L.lift; m[14] = z + bz * R * L.lift; m[15] = 1;
-          this.push(this.burst[l][frame], k, 1);
+          this.push(this.burst[l][frame], this.lit[k], 1);
         }
       }
       // Smoke: it billows out of the fire once that has popped (before, it hid the fire's core),
@@ -243,8 +278,23 @@ export class Blasts extends EffectDraws {
         m[4] = -bx * d; m[5] = -by * d; m[6] = -(bz + 0.25) * d; m[7] = 0; // (leaning up: shade under it only)
         m[8] = ux * c - rx * s; m[9] = uy * c - ry * s; m[10] = uz * c - rz * s; m[11] = 0;
         m[12] = P[1]; m[13] = P[2]; m[14] = P[3]; m[15] = 1;
-        this.push(this.puff[i % this.puff.length], k, 0);
+        this.push(this.puff[i % this.puff.length], this.lit[k], 0);
       }
+    }
+    for (let k = 0; k < MAX_SHOTS; k++) {
+      const age = clock.t - this.shotStart[k];
+      if (age < 0 || age > SHOT_LIFE) continue;
+      const g = this.shotGun[k], p = this.shotAt[k], m = this.model[this.n];
+      const x = g[0] * p[0] + g[4] * p[1] + g[8] * p[2] + g[12], y = g[1] * p[0] + g[5] * p[1] + g[9] * p[2] + g[13];
+      const z = g[2] * p[0] + g[6] * p[1] + g[10] * p[2] + g[14];
+      const far = -(v[2] * x + v[6] * y + v[10] * z + v[14]); // along the view
+      const sc = SHOT_R * Math.min(Math.max(far / SHOT_NEAR, 1), SHOT_GROW);
+      const c = Math.cos(this.shotSpin[k]) * sc, s = Math.sin(this.shotSpin[k]) * sc;
+      m[0] = rx * c + ux * s; m[1] = ry * c + uy * s; m[2] = rz * c + uz * s; m[3] = 0;
+      m[4] = -bx * sc; m[5] = -by * sc; m[6] = -bz * sc; m[7] = 0;
+      m[8] = ux * c - rx * s; m[9] = uy * c - ry * s; m[10] = uz * c - rz * s; m[11] = 0;
+      m[12] = x; m[13] = y; m[14] = z; m[15] = 1;
+      this.push(this.shot, this.white, 1);
     }
     super.drawFirst(viewProj);
   }

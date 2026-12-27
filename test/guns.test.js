@@ -3,7 +3,7 @@ import { buildGun, buildAllGuns, buildDefuser, GUN_ROOT, GUN_MAG, GUN_BOLT } fro
 import { WEAPONS } from '../shared/weapons.js';
 import { MESH_STRIDE } from '../client/gl/meshkit.js';
 import { buildFlash } from '../client/gl/gunmeshes.js';
-import { buildBurst, buildPuff } from '../client/gl/blast.js';
+import { buildBurst, buildPuff, buildShot } from '../client/gl/blast.js';
 import { buildFlame, buildPool, buildSmokeCloud } from '../client/gl/grenadefx.js';
 
 // Closed (every directed edge matched by its reverse) and outward (positive volume).
@@ -83,6 +83,7 @@ Deno.test('guns: every weapon has a closed, low-poly model with its muzzle at th
   });
   closed(buildDefuser(), 'defuser');
   closed(buildFlash(20, 0, 3), 'muzzle flash');
+  closed(buildShot(), "another player's muzzle flash");
 });
 
 Deno.test('explosions: the fireball layers and smoke puffs are closed, low-poly meshes', () => {
