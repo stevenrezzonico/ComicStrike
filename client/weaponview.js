@@ -13,6 +13,7 @@ import { Crosshair } from './gl/crosshair.js';
 import { ViewAnimator } from './anim/viewanim.js';
 
 const FLASH_TIME = 0.035;
+const LOW_HEALTH = 20, LOW_CLIP = 0.2; // the HUD number turns red (CS:GO's 20; a share of the magazine)
 // A dropped weapon (G) leaves the hand where it was held: thrown forward and up in the rig
 // frame (x forward, y left, z up; units/s), falling, tumbling forward, gone after TOSS_TIME.
 const TOSS_TIME = 0.35;
@@ -149,7 +150,10 @@ export class WeaponView {
 
   updateHud(w, ws, id, health, armor) {
     const s = this.shown;
-    if (health !== s.health) this.elHealth.textContent = s.health = health;
+    if (health !== s.health) {
+      this.elHealth.textContent = s.health = health;
+      this.elHealth.className = health <= LOW_HEALTH ? 'low' : '';
+    }
     if (armor !== s.armor) this.elArmor.textContent = s.armor = armor;
     // The label says the mode: burst fire, a silencer coming on / off, grenades held.
     let label = w ? w.label : '';
@@ -170,6 +174,7 @@ export class WeaponView {
       s.clip = clip;
       s.reserve = reserve;
       this.elAmmo.textContent = clip < 0 ? '' : `${clip} / ${reserve}`;
+      this.elAmmo.className = clip >= 0 && clip <= w.clip * LOW_CLIP ? 'low' : '';
     }
   }
 }
