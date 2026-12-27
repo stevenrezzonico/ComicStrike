@@ -360,9 +360,11 @@ vec3 surface(uint mat, vec2 uv, vec2 fw, vec3 base, float seed, uint flags, floa
     vec2 w = 0.09 * clamp(vec2(b - 0.57, 0.36 - b) * 4.0, 0.0, 1.0);
     vec2 k = (1.0 - smoothstep(w, w + fa, vec2(d))) * step(0.005, w) * (1.0 - smoothstep(0.2, 0.5, fa));
     dark = -1.0; // printed light: lightmaps under water are dark
-    base = mix(base, vec3(0.55, 0.78, 0.84), 0.45);
+    // (by color: the shader is not told the liquid) slime keeps its green, lava glows
+    bool lava = base.r > 0.5 && base.b < 0.6 * base.r, slime = base.g > 1.5 * max(base.r, base.b);
+    base = lava ? vec3(0.96, 0.4, 0.07) : slime ? base * 1.25 : mix(base, vec3(0.55, 0.78, 0.84), 0.45);
     base = mix(base, base * 0.78, k.y);
-    return mix(base, vec3(0.9, 0.97, 0.97), k.x);
+    return mix(base, lava ? vec3(1.0, 0.86, 0.3) : slime ? vec3(0.8, 0.95, 0.5) : vec3(0.9, 0.97, 0.97), k.x);
   } else if (mat == 12u) { // TILE: grout
     vec2 b = uv * 4.0;
     ink = grid(b, vec2(0.03), fw * 4.0);
