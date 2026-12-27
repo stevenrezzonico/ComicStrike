@@ -48,7 +48,7 @@ const T_LOOK = {
 // keep every part's ink id apart: two parts that share one have no line between them.
 const CT_LOOK = {
   head: [0.204, 0.216, 0.275], jacket: [0.267, 0.341, 0.471], shirt: [0.267, 0.341, 0.471], pants: [0.24, 0.3, 0.424],
-  gloves: [0.161, 0.184, 0.18], boots: [0.161, 0.161, 0.2], belt: [0.157, 0.153, 0.165], vest: [0.286, 0.31, 0.337],
+  gloves: [0.173, 0.176, 0.188], boots: [0.161, 0.161, 0.2], belt: [0.157, 0.153, 0.165], vest: [0.286, 0.31, 0.337],
   pads: [0.275, 0.286, 0.333], helmet: [0.255, 0.302, 0.31], cap: [0.157, 0.145, 0.145], torso: [0.192, 0.243, 0.353],
   pouch: [0.361, 0.384, 0.404], holster: [0.122, 0.137, 0.137], cups: [0.165, 0.196, 0.165], rail: [0.118, 0.102, 0.137],
   lens: finish([0.42, 0.6, 0.74], FINISH.METAL), mags: finish([0.24, 0.24, 0.26], FINISH.METAL),
