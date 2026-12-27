@@ -764,7 +764,7 @@ export class Sounds {
   // Explosion at (x, y, z) (null: here): a round "BOOM": low-passed noise swelling in with a long tail, plus a
   // falling sine.
   explosion(volume = 1, x = null, y = 0, z = 0) {
-    const v = this.voice(x, y, z, x === null ? volume : volume * 1.4, 1500, 20000);
+    const v = this.voice(x, y, z, x === null ? volume : volume * 1.6, 1500, 20000);
     if (!v) return;
     const ctx = this.ctx, t = v.t;
     const src = ctx.createBufferSource();
@@ -772,7 +772,7 @@ export class Sounds {
     src.loop = true;
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(900, t);
+    lp.frequency.setValueAtTime(1400, t);
     lp.frequency.exponentialRampToValueAtTime(90, t + 2.5);
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0, t);
@@ -781,6 +781,6 @@ export class Sounds {
     src.connect(lp).connect(gain).connect(v.out);
     src.start(t);
     src.stop(t + 3);
-    this.tone(v.out, t, 75, 28, 0.7, 0.885, 0, 'sine', 0.015);
+    this.tone(v.out, t, 90, 32, 0.8, 0.885, 0, this.horn, 0.015); // (its overtones are what a small speaker plays)
   }
 }
