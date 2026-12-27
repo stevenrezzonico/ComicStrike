@@ -13,6 +13,8 @@ import { Crosshair } from './gl/crosshair.js';
 import { ViewAnimator } from './anim/viewanim.js';
 
 const FLASH_TIME = 0.035;
+const LAND_TIME = 0.07; // a landing's dip: seconds to its lowest, and how far down (units) after a hard one
+const LAND_DIP = 1.1;
 // A dropped weapon (G) leaves the hand where it was held: thrown forward and up in the rig
 // frame (x forward, y left, z up; units/s), falling, tumbling forward, gone after TOSS_TIME.
 const TOSS_TIME = 0.35;
@@ -43,6 +45,9 @@ export class WeaponView {
     this.tossMid = 0; // the gun's middle along its barrel (the spin's pivot)
     this.spin = new Float32Array(16);
     this.bobPhase = 0;
+    this.fall = -0; // the falling speed last frame, and the last landing's strength (0..1) and time
+    this.landed = -0;
+    this.landTime = -0;
     this.anim = { x: 0, y: 0, z: 0, pitch: -0, yaw: -0, roll: -0, mirror: false, flash: false, tossId: 0, toss: new Float32Array(16) };
     this.hidden = false; // dead: no viewmodel or crosshair, HUD only
     this.spread = -1; // crosshair spread gap (px) for drawCrosshair, -1: none
@@ -87,6 +92,16 @@ export class WeaponView {
       if (ps.i[PS_FLAGS] & FL_ONGROUND) this.bobPhase += dt * speed * Math.PI * 3;
       a.x += Math.sin(this.bobPhase) * 0.5 * speed;
       a.y -= Math.abs(Math.sin(this.bobPhase)) * 0.4 * speed;
+      // Standing, it sinks and rises with the breath; a landing pushes it down for a moment. Both only ever lower it.
+      a.y -= 0.06 * (1 - Math.cos(time * 1.7)) * Math.max(0, 1 - speed * 2);
+      const vz = ps.f[PS_VEL + 2];
+      if ((ps.i[PS_FLAGS] & FL_ONGROUND) && this.fall < -100) {
+        this.landed = Math.min(1, this.fall / -450);
+        this.landTime = time;
+      }
+      this.fall = ps.i[PS_FLAGS] & FL_ONGROUND ? 0 : vz;
+      const land = (time - this.landTime) / LAND_TIME;
+      if (land > 0 && land < 8) a.y -= LAND_DIP * this.landed * land * Math.exp(1 - land);
 
       // viewmodel_offset_x/y/z (right, forward, up), relative to CS:GO's defaults 1, 1, -1.
       const cv = this.cv;
