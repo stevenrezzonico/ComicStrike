@@ -347,8 +347,8 @@ export class Sounds {
     const r = 0.85 + Math.random() * 0.3;
     if (kind === 'water' || kind === 'wade') return this.splash(v.out, v.t, kind === 'wade' ? 1 : 0.4, r);
     const soft = kind === 'soft', lp = (soft ? 550 : kind === 'wood' ? 340 : kind === 'metal' ? 520 : 400) * r;
-    this.burst(v.out, v.t, soft ? 200 : 60, lp, soft ? 0.2 : kind === 'wood' ? 0.38 : 0.5, soft ? 0.12 : 0.06, 0, soft ? 0.04 : 0.02);
-    this.burst(v.out, v.t, 90, lp * 1.25, soft ? 0.1 : 0.3, 0.05, 0.03 + Math.random() * 0.02, 0.018);
+    this.burst(v.out, v.t, soft ? 200 : 60, lp, soft ? 0.16 : kind === 'wood' ? 0.38 : 0.5, soft ? 0.12 : 0.06, 0, soft ? 0.04 : 0.02);
+    this.burst(v.out, v.t, 90, lp * 1.25, soft ? 0.08 : 0.3, 0.05, 0.03 + Math.random() * 0.02, 0.018);
     if (kind === 'wood') this.tone(v.out, v.t, 230 * r, 200 * r, 0.075, 0.09, 0, 'sine', 0.015);
     if (kind === 'metal') this.tone(v.out, v.t, 620 * r, 610 * r, 0.04, 0.2, 0, 'sine', 0.015);
   }
@@ -485,7 +485,8 @@ export class Sounds {
     const dx = x - this.lx, dy = y - this.ly, d = Math.hypot(dx, dy);
     const v = d < 1 ? this.voice(null, 0, 0, 0.5) : this.voice(this.lx + dx / d * 60, this.ly + dy / d * 60, this.lz, 0.55, 6000, 6000, true);
     if (!v) return;
-    this.tone(v.out, v.t, 210, 95, 0.75, 0.16, 0, this.horn, 0.012);
+    const r = 0.92 + Math.random() * 0.16;
+    this.tone(v.out, v.t, 210 * r, 95 * r, 0.75, 0.16, 0, this.horn, 0.012);
     this.burst(v.out, v.t, 60, 420, 0.5, 0.12, 0, 0.015);
   }
 

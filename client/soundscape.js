@@ -213,6 +213,7 @@ export class SoundScape {
         const near = Math.abs(x - this.px[id]) + Math.abs(y - this.py[id]) < 64; // (NaN: false)
         if (near && this.wet[id] >= 0 && wet !== this.wet[id]) s.water(wet ? 'in' : 'out', x, y, fz);
         this.wet[id] = wet;
+        if (wet) this.air[id] = 0; // a swim is no fall
       } else this.wet[id] = -1;
       this.px[id] = x;
       this.py[id] = y;

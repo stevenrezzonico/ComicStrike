@@ -1650,7 +1650,7 @@ function tick() {
     }
     scape.ownMove(ps, buttons, ps.f[PS_ORIGIN], ps.f[PS_ORIGIN + 1],
       ps.f[PS_ORIGIN + 2] - feetOffset(ps.i[PS_FLAGS]));
-  }
+  } else scape.breakOff(MAX_PLAYERS);
   tickCount++;
 }
 
