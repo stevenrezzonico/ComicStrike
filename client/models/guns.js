@@ -17,14 +17,14 @@ export const GUN_BOLT = 2;
 
 // Finishes (other colors print as polymer). The blacks are a comic's, dark blue-greys well over the ink: at 0.1-0.18 the
 // ink lines, the shade tone and the paint were one black, and a dark gun had no parts.
-const BLACK = finish([0.17, 0.18, 0.205], FINISH.METAL);
+const BLACK = finish([0.174, 0.18, 0.205], FINISH.METAL);
 const DARK = finish([0.275, 0.29, 0.325], FINISH.METAL); // gunmetal
 const STEEL = finish([0.55, 0.57, 0.6], FINISH.METAL);
 const SILVER = finish([0.72, 0.73, 0.75], FINISH.METAL);
 const WOOD = finish([0.5, 0.28, 0.13], FINISH.WOOD);
 const WOOD_DARK = finish([0.34, 0.19, 0.1], FINISH.WOOD);
-const POLY = [0.22, 0.225, 0.235]; // black polymer
-const OLIVE = [0.33, 0.37, 0.25]; // AWP / AUG green
+const POLY = [0.224, 0.225, 0.235]; // black polymer
+const OLIVE = [0.334, 0.374, 0.25]; // AWP / AUG green
 const SAND = [0.55, 0.49, 0.36];
 const BEVEL = 0.12; // edge rounding of boxes and outlines (in)
 const SEG = 12; // sides of round parts
@@ -685,7 +685,7 @@ export function buildDefuser() {
 const TOP_LIGHT = 1.45, TOP_BELOW = 115; // (of 255: lighter parts read without it)
 const inkSum = (r, g, b) => 7 * r + 13 * g + 29 * b;
 export function lightTops(built) {
-  const u8 = new Uint8Array(built.data), i8 = new Int8Array(built.data), tops = new Map();
+  const unlit = built.data.slice(0), u8 = new Uint8Array(built.data), i8 = new Int8Array(built.data), tops = new Map();
   for (let v = 0; v < built.count; v++) {
     const o = v * MESH_STRIDE + 16, r = u8[o], g = u8[o + 1], b = u8[o + 2];
     if (i8[o - 2] < 126 || Math.max(r, g, b) > TOP_BELOW || u8[o + 3] === FINISH.WOOD) continue;
@@ -694,7 +694,7 @@ export function lightTops(built) {
     if (top === undefined) tops.set(key, (top = topColor(r, g, b)));
     u8[o] = top >> 16, u8[o + 1] = top >> 8 & 255, u8[o + 2] = top & 255;
   }
-  return built;
+  return { ...built, unlit }; // (unlit: what a look is painted over, looks.js)
 }
 
 // The color nearest to (r, g, b) * TOP_LIGHT with the same ink id, packed.

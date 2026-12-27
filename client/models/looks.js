@@ -66,7 +66,8 @@ const PAINT_BELOW = 0.5;
 export function paintMesh(built, key, all = false) {
   const look = LOOKS[key];
   if (!look || !look.paint) return built;
-  const data = built.data.slice(0), u8 = new Uint8Array(data), pos = built.positions;
+  // (Over a gun's colors before its lit tops: the paint follows the brightness, and a top would get another ink id.)
+  const data = (built.unlit || built.data).slice(0), u8 = new Uint8Array(data), pos = built.positions;
   let x0 = Infinity, x1 = -Infinity;
   for (let v = 0; v < built.count; v++) {
     x0 = Math.min(x0, pos[v * 3]);
