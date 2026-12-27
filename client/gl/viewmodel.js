@@ -23,6 +23,8 @@ const VIEW_LIGHT = new Float32Array([0.27, 0.93, 0.25]);
 // Where the rim and the shine are seen from: over the left shoulder. From the eye itself a gun's long sides are all grazing,
 // so the pale rim covered them whole.
 const RIM_EYE = new Float32Array([-30, 40, 30]);
+// The same for the left hand (cl_righthand 0), which shows the other side of the gun.
+const VIEW_LIGHT_L = new Float32Array([-0.27, 0.93, 0.25]), RIM_EYE_L = new Float32Array([30, 40, 30]);
 
 // The meshes' keys by team and look (players.js VARIANTS): strings made once, not every frame.
 const LOOK_KEYS = { T: ['T', 'T1', 'T2'], CT: ['CT', 'CT1', 'CT2'] };
@@ -91,8 +93,8 @@ export class Viewmodel {
 
     gl.depthRange(0, VIEW_DEPTH);
     r.begin(this.proj);
-    gl.uniform3fv(r.prog.loc.u_lightDir, VIEW_LIGHT);
-    gl.uniform3fv(r.prog.loc.u_eye, RIM_EYE);
+    gl.uniform3fv(r.prog.loc.u_lightDir, anim.mirror ? VIEW_LIGHT_L : VIEW_LIGHT);
+    gl.uniform3fv(r.prog.loc.u_eye, anim.mirror ? RIM_EYE_L : RIM_EYE);
     if (anim.mirror) gl.frontFace(gl.CW); // a mirror turns the winding over (end() restores it)
     const base = team === TEAM_CT ? 'CT' : 'T', look = LOOK_KEYS[base][variant], hands = this.hands(base, variant, weaponId);
     const arms = this.arms[look] || (this.arms[look] = new SkinnedMesh(gl, buildArms(base, variant)));

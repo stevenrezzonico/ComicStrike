@@ -4,7 +4,7 @@
 
 import { PS_VEL, PS_FLAGS, FL_ONGROUND } from '../shared/pmove.js';
 import {
-  activeWeapon, getInaccuracy, weaponStats, modeOf, silenced, grenadeCount, WS_ACTIVE, WS_SLOTS, WS_MODE_END, WEV_FIRE,
+  activeWeapon, getInaccuracy, weaponStats, modeOf, silenced, grenadeCount, WS_ACTIVE, WS_SLOTS, WS_MODE_END, WS_LAST_SHOT, WEV_FIRE,
   WEV_DROP,
 } from '../shared/weapons.js';
 import { multiply } from './gl/mat4.js';
@@ -48,6 +48,7 @@ export class WeaponView {
     this.fall = -0; // the falling speed last frame, and the last landing's strength (0..1) and time
     this.landed = -0;
     this.landTime = -0;
+    this.calm = -0; // 0..1: how long since we fired
     this.anim = { x: 0, y: 0, z: 0, pitch: -0, yaw: -0, roll: -0, mirror: false, flash: false, tossId: 0, toss: new Float32Array(16) };
     this.hidden = false; // dead: no viewmodel or crosshair, HUD only
     this.spread = -1; // crosshair spread gap (px) for drawCrosshair, -1: none
@@ -86,20 +87,26 @@ export class WeaponView {
     const a = this.anim;
     a.x = a.y = a.z = a.pitch = a.yaw = a.roll = 0;
 
+    // Kept while no gun shows too: a fall that ended behind a scope would dip the gun once it is back.
+    const since = time - ws.f[WS_LAST_SHOT];
+    this.calm += ((since >= 0 && since < 0.5 && ws.f[WS_LAST_SHOT] > 0 ? 0 : 1) - this.calm) * Math.min(1, dt * 8);
+    if (ps.i[PS_FLAGS] & FL_ONGROUND) {
+      if (this.fall < -100) {
+        this.landed = Math.min(1, this.fall / -450) * this.calm;
+        this.landTime = time;
+      }
+      this.fall = -0;
+    } else this.fall = ps.f[PS_VEL + 2];
+
     if (w && !this.hidden && !this.scoped) {
       // Walk bob.
       const speed = Math.hypot(ps.f[PS_VEL], ps.f[PS_VEL + 1]) / 250;
       if (ps.i[PS_FLAGS] & FL_ONGROUND) this.bobPhase += dt * speed * Math.PI * 3;
       a.x += Math.sin(this.bobPhase) * 0.5 * speed;
       a.y -= Math.abs(Math.sin(this.bobPhase)) * 0.4 * speed;
-      // Standing, it sinks and rises with the breath; a landing pushes it down for a moment. Both only ever lower it.
-      a.y -= 0.06 * (1 - Math.cos(time * 1.7)) * Math.max(0, 1 - speed * 2);
-      const vz = ps.f[PS_VEL + 2];
-      if ((ps.i[PS_FLAGS] & FL_ONGROUND) && this.fall < -100) {
-        this.landed = Math.min(1, this.fall / -450);
-        this.landTime = time;
-      }
-      this.fall = ps.i[PS_FLAGS] & FL_ONGROUND ? 0 : vz;
+      // Standing, it sinks and rises with the breath; a landing pushes it down for a moment. Both only ever lower it,
+      // and neither moves it while we fire.
+      a.y -= 0.06 * (1 - Math.cos(time * 1.7)) * Math.max(0, 1 - speed * 2) * this.calm;
       const land = (time - this.landTime) / LAND_TIME;
       if (land > 0 && land < 8) a.y -= LAND_DIP * this.landed * land * Math.exp(1 - land);
 
