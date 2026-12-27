@@ -305,10 +305,12 @@ export class Sounds {
   }
 
   // A gunshot of profile `p` (GUN_SOUNDS) at (x, y, z) (null: our own gun). `pitch`
-  // varies weapons of a class.
+  // varies weapons of a class; no two shots are quite alike, or a spray is one sample
+  // hammered ten times a second.
   gun(p, x, y, z, volume = 1, pitch = 1) {
-    const v = this.voice(x, y, z, volume * 0.6, 900, 8000);
+    const v = this.voice(x, y, z, volume * (0.54 + Math.random() * 0.12), 900, 8000);
     if (!v) return;
+    pitch *= 0.95 + Math.random() * 0.1;
     const [f0, f1, powTime, powLevel] = p.pow, [lp, puffLevel, puffTime] = p.puff;
     this.tone(v.out, v.t, f0 * pitch, f1 * pitch, powLevel, powTime, 0, p.boom ? this.horn : 'sine', p.rise);
     this.burst(v.out, v.t, 50, lp * pitch, puffLevel, puffTime, 0, p.rise * 1.4);
