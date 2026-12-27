@@ -137,13 +137,13 @@ export function buildFlame(seed) {
 export function buildPool(seed) {
   const b = new MeshBuilder();
   for (let l = POOL.length - 1; l >= 0; l--) { // the upper, smaller disc first, as buildFlame
-    const p1 = seed * 2.1 + l * 1.3, p2 = seed * 0.7 + l * 2.9, lobes = 8 + l;
+    const p1 = seed * 2.1 + l * 1.3, p2 = seed * 0.7 + l * 2.9, lobes = 7 + l;
     const warp = (q) => {
       const a = Math.atan2(q[1], q[0]), s = 1 + 0.12 * Math.sin(lobes * a + p1) + 0.06 * Math.sin(3 * a + p2);
       return [q[0] * s, q[1] * s, q[2]];
     };
     b.color(POOL[l]).warp(warp).push().translate(0, 0, l * 0.008).scale(l ? 0.58 : 1, l ? 0.58 : 1, 1)
-      .lathe([[0, -0.003], [1, -0.003], [1, 0.003], [0, 0.003]], 36).pop().warp();
+      .lathe([[0, -0.003], [1, -0.003], [1, 0.003], [0, 0.003]], l ? 34 : 64).pop().warp();
   }
   return b.build();
 }
