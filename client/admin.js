@@ -4,28 +4,25 @@
 // own tab (a BroadcastChannel to client/main.js, which asks its worker, client/localserver.js).
 // The state is read once a second while the page shows.
 //
-//   /admin?room=<code>     a room (made here: the page keeps its password for the tab's life)
+//   /admin?room=<code>     a room (opened from the game's menu, the tab starts with its password)
 //   /admin?practice        the practice game running in another tab
-//   /admin?new, /admin     a new room on one of the server's maps or a .bsp of our own (Play
-//                          Online's Create a room)
+//   /admin                 goes to the game's menu, which makes rooms
 
 import { cvarCommand, who, modeCommands, botCommands, PRACTICE_PRESET, resetCommands, GROUPS, groupOf, whenApplies, controlOf,
   samePlayer, playerRowsKey, banMinutes, clock } from './admincmd.js';
 import { MODES } from '../shared/modes.js';
-import { parseUntrustedBSP, mapNameOf } from '../shared/bsp.js';
 
 const TEAMS = ['none', 'T', 'CT', 'Spectator']; // shared/player.js: TEAM_T 1, TEAM_CT 2, TEAM_SPECTATOR 3
 const TEAM_CLASS = ['', 't', 'ct', 'spec'];
 const LEVELS = ['easy', 'normal', 'hard', 'expert'];
 const TABS = ['Match', 'Players', 'Bots', 'Map & mode', 'Settings', 'Cheats', 'Console'];
-const OWN_MAP_MAX = 24 << 20; // a room's map at most (server/rooms.js ROOM_LIMITS.bytes)
 
 const params = new URLSearchParams(location.search);
 const room = (params.get('room') || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const practice = params.has('practice');
-const creating = !room && !practice;
-// The password, for this tab's life only (a new room's page leaves it here before it loads the
-// room's: an address, even after the #, goes into the history before a page can take it off).
+// The password, for this tab's life only. The game tab that made the room keeps it there, and a
+// tab opened from that one starts with a copy (an address, even after the #, goes into the history
+// before a page can take it off).
 const keyOf = (code) => `comicstrike.admin.${code}`;
 const KEY = keyOf(room);
 let password = practice ? '' : sessionStorage.getItem(KEY) || '';
@@ -152,7 +149,7 @@ const sure = (question) => confirm(question);
 // --- Starting, logging in, polling ---------------------------------------------------
 
 async function start() {
-  if (creating) return newRoom();
+  if (!room && !practice) return location.replace('/?new'); // a new room is made in the game's menu
   if (!practice && !password) password = await passwordFromTab();
   if (!practice && !password) return showLogin('');
   try {
@@ -180,7 +177,7 @@ function showLogin(error) {
   $('body').replaceChildren();
   $('logout').classList.add('hidden');
   $('login').classList.remove('hidden');
-  $('login-what').textContent = `Room ${room}: its rcon password.`;
+  $('login-what').textContent = `Room ${room}: the password for its settings.`;
   $('login-error').textContent = error || '';
   $('summary').textContent = 'not logged in';
   $('password').focus();
@@ -223,9 +220,9 @@ const modeLabel = (name) => (MODES.find((m) => m.name === name) || { label: name
 function summary() {
   const s = state, r = s.round, bots = s.players.filter((p) => p.bot).length;
   $('summary').replaceChildren(
-    `${s.hostname} · ${s.map} · ${modeLabel(s.mode)} · ${r.phase}${r.phase === 'warmup' ? '' : ` ${r.round}`}`,
+    `${s.map}, ${modeLabel(s.mode)}, ${r.phase === 'warmup' ? 'warmup' : `round ${r.round} (${r.phase})`}`,
     h('span', { class: 'score' }, h('span', { class: 't' }, `T ${r.scoreT}`), ' : ', h('span', { class: 'ct' }, `${r.scoreCT} CT`)),
-    `${clock(r.secondsLeft)}${r.paused ? ' · PAUSED' : ''}${r.cheats ? ' · cheats on' : ''} · ` +
+    `${clock(r.secondsLeft)}${r.paused ? ', paused' : ''}${r.cheats ? ', cheats on' : ''}, ` +
       `${s.players.length - bots} players, ${bots} bots`,
   );
 }
@@ -263,7 +260,7 @@ function renderTabs() {
 
 // A setting's line (a catalog row): its control, when it applies, its help and default. Its
 // field is left alone while it has the focus (the state comes back every second).
-function setting(r) {
+function setting(r, label = '') {
   const [name, help, , hint, min, max, def] = r, kind = controlOf(r), when = whenApplies(name);
   let input, value = null;
   if (kind === 'switch') {
@@ -273,7 +270,7 @@ function setting(r) {
       hint.map((o) => (Array.isArray(o) ? h('option', { value: o[0] }, `${o[0]}: ${o[1]}`) : h('option', { value: o }, o))));
   } else {
     input = h('input', { type: r[2] === null ? 'password' : kind === 'number' ? 'number' : 'text', autocomplete: 'off',
-      onchange: () => run(cvarCommand(name, input.value)), placeholder: r[2] === null ? '(hidden: type a new one)' : null });
+      onchange: () => run(cvarCommand(name, input.value)), placeholder: r[2] === null ? 'type a new one' : null });
     if (kind === 'number') {
       input.step = 'any';
       if (min !== null) input.min = min;
@@ -281,9 +278,9 @@ function setting(r) {
     }
   }
   const el = h('div', { class: 'setting', 'data-name': name },
-    h('div', {}, h('code', {}, name), when ? h('span', { class: 'when' }, when) : null),
+    h('div', {}, label || h('code', {}, name), when ? h('span', { class: 'when' }, when) : null),
     h('div', {}, input),
-    h('div', { class: 'help' }, help, def !== null ? h('span', { class: 'note' }, ` (default ${def}) `) : null,
+    label ? null : h('div', { class: 'help' }, help, def !== null ? h('span', { class: 'note' }, ` (default ${def}) `) : null,
       def !== null ? btn('reset', () => run(cvarCommand(name, def)), 'small') : null));
   return {
     el, name,
@@ -302,7 +299,7 @@ function setting(r) {
 
 // Settings lines for `names` (those the server has), in a card.
 function settings(names) {
-  const lines = names.map(rowOf).filter((r) => r && isCvar(r)).map(setting);
+  const lines = names.map(rowOf).filter((r) => r && isCvar(r)).map((r) => setting(r));
   return { el: h('div', {}, lines.map((l) => l.el)), update: () => lines.forEach((l) => l.update()) };
 }
 
@@ -326,145 +323,20 @@ function region(key, make) {
 function invite() {
   const link = h('input', { value: `${location.origin}/?room=${room}`, readOnly: true, style: 'flex: 1; min-width: 240px',
     onfocus: () => link.select() });
-  const copy = btn('Copy', () => {
+  const copy = btn('Copy link', () => {
     link.select();
     if (navigator.clipboard) navigator.clipboard.writeText(link.value).then(() => (copy.textContent = 'Copied'), () => {});
   });
   return h('div', {}, row(link, copy, h('a', { href: `/?room=${room}`, target: '_blank',
     title: 'Your game tab gets the room\'s console too (bot_add, mp_restartgame, ... no rcon needed)' }, 'Play in this room')),
-    h('p', { class: 'note' }, 'Friends who open the link join the room. sv_listed 1 lists it in Play Online; with 0 only the ' +
-      'link brings players in. The room closes a couple of minutes after its last player leaves.'));
-}
-
-// --- A new room (/admin?new): one of the server's maps or, on the Your map tile beside them, a
-// .bsp of our own, a mode, bots, public or link only, a join password; made by POST /rooms
-// (server/main.js: openRoom for a server map, createRoom uploading our own), then managed here
-// with the room's rcon password, which comes back with it.
-
-async function newRoom() {
-  $('summary').textContent = 'New room';
-  let maps = [], count = null;
-  try {
-    [maps, count] = await Promise.all([fetch('/maps.json').then((r) => r.json()), fetch('/rooms.json').then((r) => r.json())]);
-  } catch {
-    // shown as no maps
-  }
-  let picked = maps.includes('de_dust2') ? 'de_dust2' : maps[0] || '';
-  let own = null; // a .bsp of our own, { name, bytes }: the room's map while `picked` is null
-  const error = h('p', { class: 'note', style: 'color: var(--red)' });
-  const grid = h('div', { class: 'maps' });
-  const pickOwn = async (file) => {
-    if (!file) return;
-    error.textContent = '';
-    try {
-      if (file.size > OWN_MAP_MAX) throw new Error(`${file.name} is too large (${OWN_MAP_MAX >> 20} MB at most)`);
-      const bytes = await file.arrayBuffer();
-      try {
-        parseUntrustedBSP(bytes); // the server checks it again
-      } catch (err) {
-        throw new Error(`${file.name} is not a map this game can play (${err.message})`);
-      }
-      own = { name: mapNameOf(file.name), bytes };
-      picked = null;
-      go.disabled = false;
-    } catch (err) {
-      error.textContent = err.message;
-    }
-    draw();
-  };
-  const drop = h('label', {
-    class: 'drop', title: 'Any GoldSrc map (CS 1.6, BSP version 30) you have',
-    ondragover: (e) => {
-      e.preventDefault();
-      drop.classList.add('over');
-    },
-    ondragleave: () => drop.classList.remove('over'),
-    ondrop: (e) => {
-      e.preventDefault();
-      drop.classList.remove('over');
-      pickOwn(e.dataTransfer.files[0]);
-    },
-  }, h('input', { type: 'file', accept: '.bsp', onchange: (e) => pickOwn(e.target.files[0]) }), h('span'));
-  const tile = (label, on, pick) => h('button', { class: on ? 'on' : '', title: label, onclick: () => {
-    pick();
-    draw();
-  } }, label);
-  const draw = () => {
-    drop.lastChild.textContent = own ? 'Another .bsp...' : 'Your map (.bsp)...';
-    grid.replaceChildren(drop, ...(own ? [tile(`${own.name} (yours)`, picked === null, () => (picked = null))] : []),
-      ...maps.map((m) => tile(m, m === picked, () => (picked = m))));
-  };
-  draw();
-  const mode = h('select', {}, MODES.map((m) => h('option', { value: m.name }, m.label)));
-  mode.value = 'competitive';
-  const bots = h('select', {}, [['0', 'no bots'], ['2', '1 vs 1'], ['4', '2 vs 2'], ['6', '3 vs 3'], ['10', '5 vs 5']]
-    .map(([v, l]) => h('option', { value: v }, l)));
-  bots.value = '10';
-  const level = h('select', {}, LEVELS.map((l, i) => h('option', { value: String(i) }, l)));
-  level.value = '1';
-  const armoury = h('input', { type: 'checkbox', checked: true });
-  const listed = h('input', { type: 'radio', name: 'visibility', checked: true });
-  const hidden = h('input', { type: 'radio', name: 'visibility' });
-  const password = h('input', { type: 'password', maxLength: 63, placeholder: 'none', autocomplete: 'new-password' });
-  const full = !!count && count.live >= count.max;
-  const go = btn('Create the room', async () => {
-    go.disabled = true;
-    error.textContent = '';
-    try {
-      let res;
-      if (picked === null) { // our own map: the file is the body, the join password a header (URI-encoded)
-        const q = new URLSearchParams({ file: `${own.name}.bsp`, mode: mode.value, players: bots.value,
-          difficulty: level.value, armoury: armoury.checked ? '1' : '0', listed: listed.checked ? '1' : '0' });
-        const headers = { 'content-type': 'application/octet-stream' };
-        if (password.value) headers['x-room-password'] = encodeURIComponent(password.value);
-        go.textContent = `Sending ${own.name}...`;
-        res = await fetch(`/rooms?${q}`, { method: 'POST', body: own.bytes, headers });
-      } else {
-        res = await fetch('/rooms', {
-          method: 'POST', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ map: picked, mode: mode.value, players: +bots.value, difficulty: +level.value,
-            armoury: armoury.checked, listed: listed.checked, password: password.value }),
-        });
-      }
-      const out = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(out.error || `HTTP ${res.status}`);
-      sessionStorage.setItem(keyOf(out.code), out.rcon); // the room's page logs in with it (start)
-      location.replace(`/admin?room=${out.code}`);
-    } catch (err) {
-      error.textContent = err.message;
-      go.textContent = 'Create the room';
-      go.disabled = false;
-    }
-  }, 'go');
-  go.disabled = !picked; // not when full: a new room replaces one of this address's own (server/rooms.js check)
-  const label = (input, text) => h('label', {}, input, ` ${text}`);
-  $('body').replaceChildren(h('div', {},
-    h('h2', {}, 'New room'),
-    card(
-      h('p', { class: 'note' }, `A game of its own on this server${count ? `: ${count.live} of its ${count.max} rooms are taken` : ''}. ` +
-        'It closes a couple of minutes after its last player leaves, or 10 minutes after it is made if nobody comes.'),
-      row('Mode', mode, 'Bots', bots, 'Difficulty', level, label(armoury, 'the map\'s own weapons')),
-      row('Who sees it', label(listed, 'public: listed in Play Online'), label(hidden, 'private: only its link brings players in')),
-      row('Join password', password, h('span', { class: 'note' }, '(optional)')),
-      row(go), error,
-      full ? h('p', { class: 'note' }, 'Every room on this server is taken: try again when one closes (a new room replaces ' +
-        'one you made before).') : null),
-    h('h2', {}, 'Map'), card(grid, maps.length ? null : h('p', { class: 'note' }, 'No maps answered: bring your own.'),
-      h('p', { class: 'note' }, 'Your map: a .bsp of your own, sent to this server, which keeps it in memory only while ' +
-        'people play in the room.'))));
+    h('p', { class: 'note' }, 'Anyone with this link can join. The room closes soon after the last player leaves.'));
 }
 
 const BUILD = {
   Match() {
-    const info = region(() => JSON.stringify([state.round, state.map, state.mode, state.players.length]), () => {
-      const r = state.round;
-      return h('table', {}, [
-        ['Map', state.map], ['Mode', modeLabel(state.mode)], ['Phase', r.paused ? `${r.phase} (paused)` : r.phase],
-        ['Round', r.phase === 'warmup' ? '-' : r.round], ['Score', `T ${r.scoreT} : ${r.scoreCT} CT`],
-        ['Time left', clock(r.secondsLeft)], ['Cheats', r.cheats ? 'on' : 'off'], ['Join password', state.password ? 'yes' : 'none'],
-      ].map(([k, v]) => h('tr', {}, h('th', {}, k), h('td', {}, String(v)))));
-    });
-    const roomOpts = room ? settings(['sv_listed', 'sv_password']) : null;
+    const roomOpts = room ? [['sv_listed', 'Show in the list of rooms'], ['sv_password', 'Password to join']]
+      .filter(([n]) => rowOf(n)).map(([n, label]) => setting(rowOf(n), label)) : [];
+    const noPassword = btn('Remove the password', () => run(cvarCommand('sv_password', '')), 'small');
     const say = h('input', { placeholder: 'a message to everyone', maxLength: 127, style: 'flex: 1; min-width: 200px' });
     const send = () => {
       if (say.value.trim()) run(cvarCommand('say', say.value)); // one argument: a `;` or `//` in it stays text
@@ -475,8 +347,7 @@ const BUILD = {
     });
     return {
       el: h('div', {},
-        room ? [h('h2', {}, `Room ${room}`), card(invite(), roomOpts.el)] : null,
-        h('h2', {}, 'Match'), card(info.el),
+        room ? [h('h2', {}, 'Invite friends'), card(invite(), roomOpts.map((o) => o.el), row(noPassword))] : null,
         h('h2', {}, 'Rounds'),
         card(
           row(btn('Restart match', () => sure('Restart the match? Scores and money start over.') && run('mp_restartgame 1'), 'go'),
@@ -490,8 +361,10 @@ const BUILD = {
         h('h2', {}, 'Chat'), card(row(say, btn('Say', send))),
       ),
       update() {
-        info.update();
-        if (roomOpts) roomOpts.update();
+        for (const o of roomOpts) o.update();
+        const field = roomOpts.find((o) => o.name === 'sv_password')?.el.querySelector('input');
+        if (field) field.placeholder = state.password ? 'set (hidden)' : 'none';
+        noPassword.classList.toggle('hidden', !state.password);
       },
     };
   },
@@ -657,7 +530,7 @@ const BUILD = {
           btn('Back to the mode\'s settings', () => sure('The mode\'s own settings, cheats off, and a new match?') &&
             run(resetCommands(state.mode)))),
         h('p', { class: 'note' }, 'With sv_cheats 1 every player can use noclip (N), setpos and bot_place (H) from their own ' +
-          'console. The Demo mode (Map & mode) adds infinite ammo and grenades, and nobody dies.')),
+          'console. The Sandbox mode (Map & mode) adds infinite ammo and grenades, and nobody dies.')),
         h('h2', {}, 'Switches'), card(opts.el)),
       update: () => opts.update(),
     };

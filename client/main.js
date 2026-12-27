@@ -205,7 +205,7 @@ canvas.addEventListener('webglcontextlost', () => {
   loadGuard.end();
   const lighter = document.visibilityState === 'visible' ? lighterVideo(cv) : '';
   leaveGame('The graphics card was reset (WebGL context lost): reload the page to play again.' +
-    (lighter ? ` To be safe, ${lighter} (Settings, Video).` : ''));
+    (lighter ? ` To be safe, ${lighter} (Settings, Picture).` : ''));
   menu.root.classList.remove('cover'); // nothing draws it now
 });
 const decals = new Decals(renderer.gl);
@@ -599,7 +599,8 @@ const invViewProj = new Float32Array(16);
 const ownMaps = new Map();
 let useOwn = false; // the game on screen plays an ownMaps file (Your map, Try it, the editor's preview), not the server's
 let roomCode = (params.get('room') || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-let roomRcon = '', roomNames = null; // the password: from an admin page logged in to the room (adminChannel)
+let roomRcon = ''; // its password, for this tab's life: a room made here, or from an admin page logged in to it (adminChannel)
+let roomNames = null;
 
 let currentMap = '';
 let mapBuy = 0; // the map's info_map_parameters buying rule (mapBuying), for the B key's answer
@@ -620,7 +621,7 @@ async function loadMap(name) {
     buffer = await res.arrayBuffer();
     untrusted = !!room;
   }
-  // (the Video tab's backdrop load finishing after a game's took the map from under the game)
+  // (the start menu's backdrop load finishing after a game's took the map from under the game)
   if (load !== mapLoads) throw new Error(`map ${name}: another map's load began`);
   // From here a load can take the tab down (memory, the GPU): marked until the game has run
   // on it a while (a map that fails to build is no crash: the mark goes after the same while).
@@ -1832,13 +1833,11 @@ function frame(now) {
   // The next frame first: a frame that throws (a bug) then costs one frame, not the game
   // (the error still shows in the console).
   requestAnimationFrame(frame);
-  if (menu.visible) menu.frameWindow(backdrop);
-  if (!playing) { // the start menu: nothing runs; the settings window shows a backdrop scene
+  if (!playing) { // the start menu: nothing runs, a still scene stands behind it
     pollPads(0, now); // the pad's buttons still reach the menu (the key capture)
     last = now;
     clk.accumulator = 0;
-    if (backdrop) drawBackdrop(now);
-    else if (world && !starting && !glLost && menu.visible) drawCover();
+    if (world && !starting && !glLost && menu.visible) drawCover();
     return;
   }
   wakeOdd ^= 1; // (the next frame comes at once with the vsync off: see `wake`)
@@ -2363,15 +2362,13 @@ function applyVideoSettings() {
   return aspect;
 }
 
-// The start menu's backdrop: a map seen from a spawn, nothing else running (no players,
-// ticks or sounds). Behind the whole menu it is a still cover, drawn once (drawCover); in the
-// Video tab's window it sways slowly, drawn every frame while `backdrop` is set (the window
-// open). The map stays loaded; a game loads its own (loadMap counts its calls, so a backdrop
-// load finishing after a game's stops there).
-let backdrop = false;
+// The start menu's backdrop: a map seen from a spawn, nothing else running (no players, ticks
+// or sounds): a still, drawn again when the window or a print setting changes (drawCover). The
+// map stays loaded; a game loads its own (loadMap counts its calls, so a backdrop load finishing
+// after a game's stops there).
 let backdropLoad = null; // the backdrop map's load while it runs
-let coverKey = ''; // the canvas size and map the cover was drawn for ('' draws it again)
-input.canLock = () => !menu.visible; // a click in the window (a hole in the menu) stays a menu click
+let coverKey = ''; // the canvas size, map and menu the cover was drawn for ('' draws it again)
+input.canLock = () => !menu.visible;
 function loadBackdrop() {
   if (world) return Promise.resolve();
   return backdropLoad ||= (async () => {
@@ -2383,39 +2380,15 @@ function loadBackdrop() {
     backdropLoad = null;
   });
 }
-menu.onWindow = (open) => {
-  if (playing || starting) return; // (a game's load takes the map)
-  backdrop = false;
-  coverKey = ''; // the window drew into its own rectangle: the cover again once it closes
-  menu.root.classList.remove('cover');
-  if (open) loadBackdrop().then(() => {
-    if (!playing && menu.windowOpen && world) backdrop = true;
-  });
-};
 function drawCover() {
   // By the page's size, not the canvas's: only drawing resizes the canvas, so a window resized
   // or a phone turned kept the old picture stretched.
-  const key = `${renderer.cssWidth}x${renderer.cssHeight}x${devicePixelRatio} ${mapLoads}`;
+  const key = `${renderer.cssWidth}x${renderer.cssHeight}x${devicePixelRatio} ${mapLoads} ${menu.sceneKey}`;
   if (coverKey === key) return;
-  drawBackdrop(0, true); // (at rest: no sway)
+  // (TAA smooths over the frames before it: a still needs some.)
+  for (let i = cv.r_inkaa.number === 4 ? 16 : 1; i > 0; i--) drawBackdrop();
   coverKey = key;
   menu.root.classList.add('cover');
-}
-// The settings window's aspect when it is open, else the canvas's.
-function windowAspect(aspect) {
-  const hb = menu.holeBounds;
-  return hb ? hb.width / hb.height : aspect;
-}
-// Moves and shrinks a perspective projection (made with the window's aspect) so the view
-// lands in the window's rectangle of the canvas.
-function projectIntoWindow(proj) {
-  const hb = menu.holeBounds;
-  if (!hb) return;
-  const cw = canvas.clientWidth || 1, ch = canvas.clientHeight || 1;
-  proj[0] *= hb.width / cw;
-  proj[5] *= hb.height / ch;
-  proj[8] = -((hb.left + hb.width / 2) / cw * 2 - 1);
-  proj[9] = (hb.top + hb.height / 2) / ch * 2 - 1;
 }
 // The backdrop's view, once a map: of the first spawns of each team, the eye (a little over a
 // player's) and the 15° step that see farthest, by three rays 15° apart (down a street, not
@@ -2444,26 +2417,22 @@ function pickBackdropView() {
     }
   }
 }
-function drawBackdrop(now, cover = false) {
+function drawBackdrop() {
   pickBackdropView();
   const aspect = applyVideoSettings();
   renderer.zoom = 1;
   renderer.begin();
-  // The window is a hole in the menu over part of the canvas: the view is projected into
-  // it (its own aspect, the frame's center moved to the hole's), so it sees the whole scene.
   const fovY = 2 * Math.atan(Math.tan(45 * DEG) * 0.75);
-  perspective(proj, fovY, windowAspect(aspect), 4, 16384);
-  projectIntoWindow(proj);
-  // The cover's vanishing point in the open space left of the panel (the wide layout).
-  if (cover && innerWidth > 960 && innerHeight > 560) proj[8] = 0.44;
+  perspective(proj, fovY, aspect, 4, 16384);
+  // The vanishing point in the middle of what the menu leaves open (beside it, the wide layout).
+  if (innerWidth > 960 && innerHeight > 560) proj[8] = -menu.sceneLeft / innerWidth;
   eye[0] = backdropView[0];
   eye[1] = backdropView[1];
   eye[2] = backdropView[2];
-  const yaw = backdropView[3] + 18 * Math.sin(now / 5000);
-  viewFromAngles(view, eye[0], eye[1], eye[2], 6, yaw);
+  viewFromAngles(view, eye[0], eye[1], eye[2], 6, backdropView[3]);
   multiply(viewProj, proj, view);
   invert(invViewProj, viewProj);
-  clock.t = now / 1000;
+  clock.t = 0;
   renderer.render(viewProj, invViewProj, eye, null);
   renderer.composite();
   renderer.timer.endFrame(); // (left open, its query timed the menu and the map load: the first game's GPU time)
@@ -3007,7 +2976,8 @@ menu.onRoom = (code) => { // a listed room picked in the Play panel, '' back to 
   setRoom(code);
   menu.fetchServer();
 };
-menu.room = roomCode;
+setRoom(roomCode);
+menu.onCreate = createRoom;
 menu.onPractice = (map, team, opts) => (input.landscape(), run(() => startPractice(map, team, opts)));
 menu.onResume = () => { // already soft-locked: the menu still goes
   input.landscape();
@@ -3104,17 +3074,45 @@ async function addOwnMap(file) {
 const OWN_MAP_MAX = 24 << 20; // the server's room limit (server/rooms.js ROOM_LIMITS.bytes)
 
 // The room the Play panel and the next join go to ('' none: the panel lists them), kept in the
-// page's address (the link to share; a reload joins it again). Its rcon password comes only from
-// an admin page of this browser logged in to it (adminChannel).
+// page's address (the link to share; a reload joins it again). Its rcon password is the one kept
+// when it was made here (createRoom), or comes from an admin page of this browser (adminChannel).
+function roomKey(code) { // (client/admin.js reads it too: its tab starts with a copy)
+  return `comicstrike.admin.${code}`;
+}
 function setRoom(code) {
   roomCode = code;
-  roomRcon = '';
+  roomRcon = (code && sessionStorage.getItem(roomKey(code))) || '';
   roomNames = null;
   menu.room = code;
+  menu.host = roomRcon !== '';
   const url = new URL(location.href);
   if (code) url.searchParams.set('room', code);
   else url.searchParams.delete('room');
+  url.searchParams.delete('new');
   history.replaceState(null, '', url);
+}
+
+// The menu's New room: on one of the server's maps, or the player's own .bsp uploaded (the file is
+// the body, the join password a header: not in the address, which the logs keep). Made, it is the
+// room picked, its rcon password kept for this tab's life (never in the address or the history).
+async function createRoom(map, { own, mode, players, difficulty, armoury, listed, password }) {
+  let res;
+  if (own) {
+    const q = new URLSearchParams({ file: `${map}.bsp`, mode, players, difficulty, armoury: armoury ? 1 : 0, listed: listed ? 1 : 0 });
+    const headers = { 'content-type': 'application/octet-stream' };
+    if (password) headers['x-room-password'] = encodeURIComponent(password);
+    res = await fetch(`/rooms?${q}`, { method: 'POST', body: ownMaps.get(map), headers });
+  } else {
+    res = await fetch('/rooms', { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ map, mode, players, difficulty, armoury, listed, password }) });
+  }
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(out.error || `HTTP ${res.status}`);
+  sessionStorage.setItem(roomKey(out.code), out.rcon);
+  if (password) cv.password.set(password); // ours: we join with it
+  if (starting || playing) return; // (a game started meanwhile keeps its own room)
+  setRoom(out.code);
+  await menu.fetchServer();
 }
 
 // The admin page (client/admin.html) in another tab of this browser: `hello` asks which game
@@ -3134,6 +3132,7 @@ adminChannel.onmessage = (e) => {
     localWorker.postMessage({ type: 'admin', req: m.req, op: m.op, command: m.command });
   } else if (m.type === 'rcon' && roomCode && m.room === roomCode && !roomRcon && typeof m.rcon === 'string') {
     roomRcon = m.rcon;
+    menu.host = true;
   }
 };
 if (roomCode) adminChannel.postMessage({ type: 'rcon?', room: roomCode });
@@ -3196,7 +3195,6 @@ function enterGame() {
   // worker or a session after it, kept for the tab's life (a ticking worker, a ghost player).
   if (glLost) return closeConnections();
   playing = true;
-  backdrop = false;
   updateTurn();
   // Where it settled last time on this window size (else full), judged after the first seconds.
   const settled = dynresMemory()[screenKey()];
@@ -3218,7 +3216,6 @@ function leaveGame(message = '') {
   closeConnections();
   con.remote = new Map();
   playing = false;
-  backdrop = false;
   coverKey = '';
   resetSession();
   input.unlock();
@@ -3281,7 +3278,7 @@ async function reconnect() {
 //  * ?fromeditor: a tab the editor's Try it opened; it takes the map the editor handed
 //    over (client/handoff.js) and starts a practice game on it (the demo mode).
 const preview = params.has('preview');
-// The `fullscreen` cvar (Video tab): the page fills the screen when it takes the mouse,
+// The `fullscreen` cvar (Settings, Picture): the page fills the screen when it takes the mouse,
 // and in Chrome and Edge the keyboard is locked (Input.enterFullscreen). Not in the
 // editor's 3D view.
 const applyFullscreen = () => {
@@ -3290,7 +3287,7 @@ const applyFullscreen = () => {
 };
 watch(cv.fullscreen, applyFullscreen);
 
-// Our guns' looks (client/models/looks.js, Settings, Weapons): each mesh built when chosen.
+// Our guns' looks (client/models/looks.js, Settings, Gun skins): each mesh built when chosen.
 for (const name of LOOK_GUNS) {
   const c = cv[`cl_finish_${name}`], apply = () => guns.setLook(WEAPON_ID[name], lookOf(name, c.number));
   apply();
@@ -3350,7 +3347,7 @@ async function start() {
   status.style.display = 'none';
   // The last page died while its map loaded: this one plays a step lighter, and says so.
   const lighter = (await loadGuard.crashed()) ? lighterVideo(cv) : '';
-  const crashNote = lighter ? `The last game stopped the page while its map loaded: ${lighter} (Settings, Video).` : '';
+  const crashNote = lighter ? `The last game stopped the page while its map loaded: ${lighter} (Settings, Picture).` : '';
   if (crashNote) conWin.print(crashNote);
   requestAnimationFrame(frame);
   if (preview && parent !== globalThis) return startPreview();
@@ -3360,7 +3357,7 @@ async function start() {
   // A room link (?room=code) opens on the Play panel: that room's teams.
   if (!['team', 'offline', 'map', 'practice'].some((p) => params.has(p))) {
     loadBackdrop(); // the cover behind the start menu
-    return menu.showStart(crashNote, roomCode ? 'play' : '');
+    return menu.showStart(crashNote, params.has('new') ? 'new' : roomCode ? 'play' : '');
   }
   const team = { spec: 1, t: 2, ct: 3 }[params.get('team')] || 0;
   const map = params.get('map') || defaultMap(await fetch('/maps.json').then((r) => r.json(), () => [])) || 'de_dust2';

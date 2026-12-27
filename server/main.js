@@ -109,7 +109,7 @@ const transport = listen({ hostname: BIND, port: GAME_PORT, cert: certInfo.cert,
         const code = helloRoom(bytes);
         if (code === null) return;
         const room = rooms.get(code);
-        if (!room) return refuse(code ? 'no such room: it may have closed' : 'this server plays in rooms: pick one in Play Online');
+        if (!room) return refuse(code ? 'no such room: it may have closed' : 'this server plays in rooms: pick one in Play online');
         // Judged before it takes a slot: on a full server that slot was a bot's, gone for a
         // HELLO with a bad password.
         const why = room.host.game.refusal({ session }, readHello(new Reader().set(bytes.subarray(1))));

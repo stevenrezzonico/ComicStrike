@@ -131,7 +131,7 @@ export class Rooms {
     host.hostname.set(`Room ${code}`);
     host.password.set(rcon);
     host.joinPassword.set(password || '');
-    host.con.cvar('sv_listed', listed ? 1 : 0, { help: 'The room shows in Play Online\'s list (0: only its link brings players in)', min: 0, max: 1 });
+    host.con.cvar('sv_listed', listed ? 1 : 0, { help: 'The room shows in Play online\'s list (0: only its link brings players in)', min: 0, max: 1 });
     try {
       host.start(name);
       host.game.bots.ensureNav();

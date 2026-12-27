@@ -93,7 +93,7 @@ curl -I http://cstrike.click/          # 301 to https://
 curl -s https://cstrike.click/rooms.json     # the rooms: {"rooms":[],"live":0,"max":8}
 ```
 
-Then open `https://cstrike.click/` in Chrome or Edge, make a room in Play Online and play in it.
+Then open `https://cstrike.click/` in Chrome or Edge, make a room in Play online and play in it.
 
 | Symptom | Likely cause |
 |---|---|
@@ -102,7 +102,7 @@ Then open `https://cstrike.click/` in Chrome or Edge, make a room in Play Online
 
 ## Running it
 
-- **Games:** the server has no game of its own: every game is a room a player makes in Play Online, run from its own admin page by whoever made it. Mode settings for every room go in `/opt/comicstrike/cfg/gamemode_<mode>_server.cfg`.
+- **Games:** the server has no game of its own: every game is a room a player makes in Play online, run from its own admin page by whoever made it. Mode settings for every room go in `/opt/comicstrike/cfg/gamemode_<mode>_server.cfg`.
 - **Updating:** the server follows the repository's `main` by itself: `/opt/comicstrike` is a `git clone` of it, and `comicstrike-update.timer` runs `deploy/update.sh` (installed as `/usr/local/bin/comicstrike-update`) every minute, which fetches, resets to `origin/main` when a new commit is there and restarts the game when the commit changed what the running game uses (`server/`, `shared/`, `cfg/`, `maps/`, `deno.json`; a restart drops whoever is playing; pages under `client/`, docs and tests go live without one). After changing `deploy/update.sh` itself, install it again (below). `journalctl -u comicstrike-update` lists the deployments. To set it up on a fresh server, clone instead of unpacking an archive in step 2 (`sudo git clone https://github.com/stevenrezzonico/ComicStrike.git /opt/comicstrike`, then copy the maps in), and:
 
   ```bash

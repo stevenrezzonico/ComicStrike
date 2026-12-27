@@ -1,13 +1,14 @@
 // The start menu's practice options and its room answers.
 import assert from 'node:assert';
-import { botOptions, Menu } from '../client/menu.js';
+import { botOptions, Menu, PAGES } from '../client/menu.js';
+import { createConsole } from '../client/settings.js';
 
 Deno.test('bot options follow the mode: wingman 2 a side, free for all by players, demo targets', () => {
   const quotas = (mode) => botOptions(mode)[1].map(([v]) => v);
   assert.deepEqual(quotas('competitive'), [0, 2, 4, 6, 10]);
   assert.deepEqual(quotas('wingman'), [0, 2, 4], 'mp_teamsize_max 2');
   assert.deepEqual(quotas('deathmatch'), [0, 2, 4, 6, 10]);
-  assert.equal(botOptions('deathmatch')[1][1][1], '2 players');
+  assert.deepEqual(botOptions('deathmatch')[1][1], [2, '2'], 'players, not sides');
   assert.equal(botOptions('demo')[0], 'Targets');
   for (const mode of ['competitive', 'casual', 'wingman', 'deathmatch', 'armsrace', 'demolition', 'demo']) {
     assert.equal(botOptions(mode)[1][0][0], 0, `${mode}: None first`);
@@ -40,4 +41,12 @@ Deno.test("a room picked while the last one's answer is on its way shows its own
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+Deno.test('every settings row edits a cvar the client has, each once', () => {
+  Object.defineProperty(globalThis, 'localStorage', { value: { getItem: () => null, setItem() {} }, configurable: true });
+  const { cv } = createConsole(() => {});
+  const names = PAGES.flatMap(([, rows]) => (rows || []).map((r) => r[1]).filter(Boolean));
+  for (const n of names) assert.ok(cv[n], `${n}: no such cvar`);
+  assert.equal(new Set(names).size, names.length, 'a cvar on two pages');
 });

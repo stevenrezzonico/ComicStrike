@@ -56,7 +56,7 @@ Use `127.0.0.1` rather than `localhost`, because Chrome tries IPv6 first and the
 - **Bots** that navigate any map, fight, plant, defuse and rescue hostages, at four difficulties.
 - **Practice anywhere:** the real server runs inside the browser in a Web Worker, so you can play against bots without running a server.
 - **A map editor** in the browser: drag boxes, ramps, stairs, doors, ladders, water, buy zones and bomb sites onto the views, see the map printed live in 3D, try it in one click and export it as a `.bsp`. It also opens any `.bsp`, Valve's maps included, and turns it back into shapes you can edit.
-- **Rooms:** every online game is a room with its own map, mode, bots and password. Make one on one of the server's maps or on a `.bsp` of your own and share the invite link; public rooms are listed in Play Online. Play Offline plays a `.bsp` of your own against bots too.
+- **Rooms:** every online game is a room with its own map, mode, bots and password. Make one on one of the server's maps or on a `.bsp` of your own and share the invite link; public rooms are listed in Play online. Play with bots plays a `.bsp` of your own against bots too.
 - **A CS:GO-style console** (`` ` ``) with the familiar commands, cvars and binds.
 - **Also:**
   - spectating, and taking over a bot of your team;
@@ -76,7 +76,7 @@ Use `127.0.0.1` rather than `localhost`, because Chrome tries IPv6 first and the
 | Deathmatch | 1 / 2 | Free for all, instant respawns, points per kill |
 | Demo | 2 / 0 | A playground: free buys, infinite ammo, you can't die |
 
-Pick a mode in Play Offline, or when you create a room. A room's admin page switches it later.
+Pick a mode in Play with bots, or when you make a room. Room settings in the pause menu switches it later.
 
 ## Maps
 
@@ -86,7 +86,7 @@ The repository includes two maps of its own:
 
 A few community maps are included too (`fy_buzzkill`, `fy_snow_pool`, `awp_cs16`, `de_cache_cs2_beta` and some ports of CS:S maps).
 
-Counter-Strike 1.6 maps belong to Valve and are not included. If you own the game, copy the `.bsp` files from its `cstrike/maps` folder into `maps/`: Play Offline and new rooms list every map there.
+Counter-Strike 1.6 maps belong to Valve and are not included. If you own the game, copy the `.bsp` files from its `cstrike/maps` folder into `maps/`: Play with bots and new rooms list every map there.
 
 ### The map editor
 
@@ -126,7 +126,7 @@ In practice, and in a room you made, server commands work without a password, ty
 
 ## Running a server
 
-`deno task start` serves the pages on TCP 27015 and the games on UDP 27015. In development it creates its own short-lived certificate, which browsers accept by its hash. The server has no game of its own: players make rooms (Play Online, Create a room), up to 8 at once, each closing a couple of minutes after its last player leaves.
+`deno task start` serves the pages on TCP 27015 and the games on UDP 27015. In development it creates its own short-lived certificate, which browsers accept by its hash. The server has no game of its own: players make rooms (Play online, Create a room), up to 8 at once, each closing a couple of minutes after its last player leaves.
 
 It reads these environment variables:
 

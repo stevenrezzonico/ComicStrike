@@ -1,8 +1,8 @@
-// Start and pause menu, CS:GO style: a column of actions on the left and the open panel
-// beside it. Outside a game: Play Online (join the server on a team), Play Offline (a map offline),
-// Settings. In a game, when the mouse is released: Resume, Choose team, Settings,
-// Disconnect. Settings edit the client cvars and binds through the console (so the
-// console and the menu always agree, and every change is saved with the config).
+// Start and pause menu: the actions in a bar on the left and the open page as a sheet beside
+// it. Outside a game: Play with bots (practice, in this page), Play online (the server's rooms, a
+// new room), Settings, Map editor. In a game, when the mouse is released: Resume, Choose team,
+// Settings, the room's settings, Leave. Settings edit the client cvars and binds through the
+// console (so the console and the menu always agree, and every change is saved with the config).
 
 import { keyName, MOUSE_NAMES, PAD_NAMES } from './binds.js';
 import { drawCrosshair2d } from './gl/crosshair.js';
@@ -14,16 +14,11 @@ import { MODES, modeNamed } from '../shared/modes.js';
 import { page } from './turn.js';
 
 const ESCAPE_GRACE_MS = 300; // the Escape that released the mouse must not resume at once
-// Game mode names as shown, in the Mode row's order (shared/modes.js).
-const MODE_LABELS = Object.fromEntries(MODES.map((m) => [m.name, m.label]));
+const ROOMS_MS = 5000; // the rooms' list is asked for again this often while it shows
 
-// The Bots row of the practice panel by mode: [label, [[bot_quota, text], ...]]. Team modes
-// fill both sides (bot_quota_mode fill: the player counts); Wingman is 2 a side
-// (mp_teamsize_max 2: more would sit as spectators); free-for-all modes count players, not
-// sides; the demo's bots are respawning targets on the enemy team.
-// Play Offline's maps by kind, from the name's prefix (de_ defusal, cs_ hostages, css_ the
-// Source ports; aim_, awp_, fy_, usp_, as_ and the rest are fun maps).
-const MAP_KINDS = [['de', 'Defusal'], ['cs', 'Hostages'], ['fun', 'Fun'], ['css', 'Source ports']];
+// The maps by kind, from the name's prefix (de_ defusal, cs_ hostages, css_ the Source ports;
+// aim_, awp_, fy_, usp_, as_ and the rest are arenas).
+const MAP_KINDS = [['de', 'Defusal'], ['cs', 'Hostage'], ['fun', 'Arena'], ['css', 'Source']];
 const mapKind = (m) => {
   const p = m.slice(0, m.indexOf('_'));
   return p === 'de' || p === 'cs' || p === 'css' ? p : 'fun';
@@ -32,99 +27,140 @@ const mapKind = (m) => {
 // repository), else our own de_inkwell, else the first in `maps` (the names in maps/).
 export const defaultMap = (maps) => ['de_dust2', 'de_inkwell'].find((m) => maps.includes(m)) || maps[0];
 
+// The bots row by mode: [label, [[bot_quota, text], ...]]. Team modes fill both sides
+// (bot_quota_mode fill: the player counts); Wingman is 2 a side (mp_teamsize_max 2: more would
+// sit as spectators); free-for-all modes count players, not sides; the demo's bots are
+// respawning targets on the enemy team.
 export function botOptions(mode) {
   if (mode === 'demo') return ['Targets', [[0, 'None'], [2, '1 bot'], [3, '2 bots'], [6, '5 bots']]];
   if (mode === 'wingman') return ['Bots', [[0, 'None'], [2, '1 vs 1'], [4, '2 vs 2']]];
   if (mode === 'deathmatch' || mode === 'armsrace') {
-    return ['Bots', [[0, 'None'], [2, '2 players'], [4, '4 players'], [6, '6 players'], [10, '10 players']]];
+    return ['Players', [[0, 'No bots'], [2, '2'], [4, '4'], [6, '6'], [10, '10']]];
   }
   return ['Bots', [[0, 'None'], [2, '1 vs 1'], [4, '2 vs 2'], [6, '3 vs 3'], [10, '5 vs 5']]];
 }
+// The bots a mode starts with: a full game, no targets in the demo.
+const botsFor = (mode) => (mode === 'demo' ? 0 : botOptions(mode)[1].at(-1)[0]);
 
-// Settings tabs. Rows: [kind, cvar, label, ...]: slider (min, max, step), toggle,
-// select (options), or a custom row (preview, invert).
+// Settings pages: [name, rows]. A row: [kind, cvar, label, ...]: slider (min, max, step), toggle,
+// select (options), section (a heading), or a part of its own (preview, compare, guns); the rows
+// after ['more'] show only with the page's advanced settings. NOTES: a second line under a label.
 const STYLES = ['Default', 'Default static', 'Classic', 'Classic dynamic', 'Classic static', 'Legacy'];
 const COLORS = ['Red', 'Green', 'Yellow', 'Blue', 'Cyan', 'Custom'];
-const TABS = [
-  ['Controls', null], // the mouse, the keys, touch and gamepad (renderSettings)
+const CUSTOM_COLOR = 5;
+const NOTES = {
+  r_dynres: 'Lowers the smoothing when the graphics card is busy',
+  fps_max: 'Only matters with vsync off. 0 is no limit',
+  fullscreen: 'Keeps Ctrl+W and other browser shortcuts in the game (Chrome, Edge)',
+  r_lowlatency: 'Less mouse lag, may tear. Needs a reload',
+  r_hidpi: 'Sharper on high-DPI screens, and slower',
+  m_rawinput: 'Ignores the mouse acceleration of the system',
+};
+export const PAGES = [
+  ['Controls', [
+    ['section', null, 'Mouse'],
+    ['slider', 'sensitivity', 'Sensitivity', 0.1, 8, 0.01],
+    ['slider', 'zoom_sensitivity_ratio_mouse', 'Sensitivity when scoped', 0.1, 3, 0.01],
+    ['invert', 'm_pitch', 'Invert mouse'],
+    ['toggle', 'm_rawinput', 'Raw input'],
+    ['keys'],
+  ]],
+  ['Touch', [
+    ['slider', 'touch_opacity', 'Button opacity', 0.1, 1, 0.05],
+    ['slider', 'touch_scale', 'Button size', 0.7, 1.4, 0.05],
+    ['toggle', 'touch_fire_left', 'Second fire button on the left'],
+  ]],
+  ['Gamepad', [
+    ['slider', 'joy_yaw', 'Turn speed', 30, 540, 10],
+    ['slider', 'joy_pitch', 'Look up and down speed', 30, 540, 10],
+    ['slider', 'joy_deadzone', 'Dead zone', 0, 0.6, 0.05],
+    ['slider', 'joy_response', 'Response curve', 1, 4, 0.25],
+    ['toggle', 'joy_invert', 'Invert look stick'],
+    ['toggle', 'joy_swap', 'Swap sticks'],
+  ]],
   ['Crosshair', [
     ['preview'],
     ['toggle', 'crosshair', 'Show crosshair'],
     ['select', 'cl_crosshairstyle', 'Style', STYLES],
-    ['slider', 'cl_crosshairsize', 'Length', 0, 10, 0.5],
-    ['slider', 'cl_crosshairgap', 'Gap', -5, 5, 0.5],
-    ['slider', 'cl_crosshairthickness', 'Thickness', 0, 3, 0.1],
-    ['toggle', 'cl_crosshairdot', 'Center dot'],
-    ['toggle', 'cl_crosshair_t', 'T style'],
-    ['toggle', 'cl_crosshair_drawoutline', 'Outline'],
-    ['slider', 'cl_crosshair_outlinethickness', 'Outline thickness', 0, 3, 1],
     ['select', 'cl_crosshaircolor', 'Color', COLORS],
     ['slider', 'cl_crosshaircolor_r', 'Red', 0, 255, 1],
     ['slider', 'cl_crosshaircolor_g', 'Green', 0, 255, 1],
     ['slider', 'cl_crosshaircolor_b', 'Blue', 0, 255, 1],
-    ['toggle', 'cl_crosshairusealpha', 'Use alpha'],
-    ['slider', 'cl_crosshairalpha', 'Alpha', 0, 255, 1],
+    ['slider', 'cl_crosshairsize', 'Length', 0, 10, 0.5],
+    ['slider', 'cl_crosshairgap', 'Gap', -5, 5, 0.5],
+    ['slider', 'cl_crosshairthickness', 'Thickness', 0, 3, 0.1],
+    ['toggle', 'cl_crosshairdot', 'Center dot'],
+    ['toggle', 'cl_crosshair_drawoutline', 'Outline'],
+    ['more'],
+    ['slider', 'cl_crosshair_outlinethickness', 'Outline thickness', 0, 3, 1],
+    ['toggle', 'cl_crosshair_t', 'T shape'],
+    ['toggle', 'cl_crosshairusealpha', 'See-through'],
+    ['slider', 'cl_crosshairalpha', 'Opacity', 0, 255, 1],
   ]],
-  ['Video', [
-    ['window'],
-    ['section', null, 'Print'],
-    ['toggle', 'r_comic', 'Comic print'],
-    ['slider', 'r_inkwidth', 'Ink line width', 0, 3, 0.25],
-    ['slider', 'r_halftone', 'Halftone dot size', 0, 3, 0.1],
-    ['select', 'r_halftone_style', 'Shade dots', ['Bold', 'Soft']],
-    ['slider', 'r_crosshair_clearzone', 'No dots round the crosshair', 0, 3, 0.25],
-    ['slider', 'r_shadebands', 'Shadow bands (0: smooth)', 0, 6, 1],
+  ['Picture', [
+    ['section', null, 'Performance'],
+    ['toggle', 'r_dynres', 'Keep 60 fps'],
+    ['slider', 'mat_viewportscale', 'Smoothing', 0.5, 8, 0.05],
+    ['slider', 'fps_max', 'Frame rate limit', 0, 1000, 10],
+    ['toggle', 'fullscreen', 'Fullscreen while playing'],
+    ['section', null, 'Comic look'],
+    ['toggle', 'r_comic', 'Comic drawing'],
+    ['slider', 'r_inkwidth', 'Line thickness', 0, 3, 0.25],
     ['slider', 'r_shadowlift', 'Shadow brightness', 0, 1, 0.05],
+    ['toggle', 'r_playershadows', 'Player shadows'],
+    ['compare'],
+    ['more'],
+    ['toggle', 'r_hidpi', 'Use every screen pixel'],
+    ['select', 'r_inkaa', 'Line smoothing', ['Off', 'Smooth corners', 'FXAA', 'SMAA', 'TAA']],
+    ['toggle', 'r_ink_lowres', 'Faster lines'],
+    ['toggle', 'r_lowlatency', 'Low latency'],
     ['toggle', 'r_crispshadows', 'Crisp shadow edges'],
-    ['toggle', 'r_wallmarks', 'Marks on plaster walls'],
-    ['toggle', 'r_playershadows', 'Sun shadows of players'],
-    ['section', null, 'Resolution'],
-    ['toggle', 'r_dynres', 'Automatic smoothing (keeps 60 fps, never below native resolution)'],
-    ['select', 'r_inkaa', 'Anti-aliasing', ['Off', 'Smooth corners', 'FXAA', 'SMAA', 'TAA']],
-    ['toggle', 'r_ink_lowres', 'Faster ink (lines at screen resolution when supersampling)'],
-    ['slider', 'mat_viewportscale', 'Render resolution (most; over 1: supersampling)', 0.5, 8, 0.05],
-    ['select', 'r_hidpi', 'High-DPI screens', ['Page pixels', 'Sharp (screen pixels)']],
-    ['toggle', 'r_lowlatency', 'Low-latency display (may tear; takes effect on reload)'],
-    ['slider', 'fps_max', 'Frame rate cap (0: none; only with vsync off)', 0, 1000, 10],
-    ['toggle', 'fullscreen', 'Fullscreen while playing (Chrome, Edge: Ctrl+W and the other shortcuts stay in the game)'],
-    ['section', null, 'Weapon'],
-    ['slider', 'viewmodel_fov', 'Weapon field of view', 54, 68, 1],
-    ['slider', 'viewmodel_offset_x', 'Weapon offset right', -2.5, 2.5, 0.1],
-    ['slider', 'viewmodel_offset_y', 'Weapon offset forward', -2, 2, 0.1],
-    ['slider', 'viewmodel_offset_z', 'Weapon offset up', -2, 2, 0.1],
-    ['slider', 'viewmodel_pitch', 'Weapon turn up', -30, 30, 1],
-    ['slider', 'viewmodel_yaw', 'Weapon turn inward', -30, 30, 1],
-    ['slider', 'viewmodel_roll', 'Weapon tilt inward', -45, 45, 1],
-    ['select', 'cl_righthand', 'Weapon hand', ['Left', 'Right']],
-    ['section', null, 'HUD'],
+    ['toggle', 'r_wallmarks', 'Pen marks on walls'],
+    ['slider', 'r_shadebands', 'Shadow steps', 0, 6, 1],
+    ['slider', 'r_halftone', 'Shadow dots', 0, 3, 0.1],
+    ['select', 'r_halftone_style', 'Dot style', ['Bold', 'Soft']],
+    ['slider', 'r_crosshair_clearzone', 'No dots near the crosshair', 0, 3, 0.25],
+  ]],
+  ['HUD', [
     ['toggle', 'cl_drawhud', 'Show HUD'],
     ['toggle', 'cl_comicwords', 'Comic sound words'],
-    ['toggle', 'cl_autowepswitch', 'Switch weapon on pick up'],
-    ['toggle', 'hud_showtargetid', 'Name the player under the crosshair'],
+    ['toggle', 'hud_showtargetid', 'Name under the crosshair'],
     ['toggle', 'cl_teamid_overhead', 'Marks over teammates'],
-    ['toggle', 'cl_showloadout', 'Always show the weapons carried'],
-    ['slider', 'cl_hud_radar_scale', 'Radar size', 0.8, 1.3, 0.05],
-    ['slider', 'cl_radar_scale', 'Radar zoom', 0.25, 1, 0.05],
-    ['toggle', 'cl_radar_rotate', 'Rotate the radar'],
-    ['toggle', 'cl_radar_always_centered', 'Radar always centered'],
-    ['section', null, 'Debug'],
-    ['select', 'cl_showfps', 'Frame rate', ['Off', 'FPS', 'FPS and slowest frame', 'FPS and time per pass']],
-    ['toggle', 'net_graph', 'Net graph'],
-    ['toggle', 'cl_showpos', 'Show position'],
+    ['toggle', 'cl_showloadout', 'Always show my weapons'],
+    ['toggle', 'cl_autowepswitch', 'Switch to a better weapon on pick up'],
+    ['select', 'cl_showfps', 'Frame rate', ['Off', 'On', 'With details', 'With time per pass']],
+    ['section', null, 'Radar'],
+    ['slider', 'cl_hud_radar_scale', 'Size', 0.8, 1.3, 0.05],
+    ['slider', 'cl_radar_scale', 'Zoom', 0.25, 1, 0.05],
+    ['toggle', 'cl_radar_rotate', 'Turn with the view'],
+    ['more'],
+    ['toggle', 'cl_radar_always_centered', 'Keep me in the middle of the radar'],
+    ['toggle', 'net_graph', 'Network graph'],
+    ['toggle', 'cl_showpos', 'Position and speed'],
   ]],
-  ['Audio', [
-    ['slider', 'volume', 'Master volume', 0, 1, 0.01],
-    ['slider', 'snd_footstep_volume', 'Footsteps', 0, 2, 0.01],
-    ['slider', 'snd_musicvolume', 'Jingles (0: off)', 0, 1, 0.01],
+  ['Gun position', [
+    ['select', 'cl_righthand', 'Hand', ['Left', 'Right']],
+    ['slider', 'viewmodel_fov', 'Field of view', 54, 68, 1],
+    ['slider', 'viewmodel_offset_x', 'Right', -2.5, 2.5, 0.1],
+    ['slider', 'viewmodel_offset_y', 'Forward', -2, 2, 0.1],
+    ['slider', 'viewmodel_offset_z', 'Up', -2, 2, 0.1],
+    ['slider', 'viewmodel_pitch', 'Aim up', -30, 30, 1],
+    ['slider', 'viewmodel_yaw', 'Turn inward', -30, 30, 1],
+    ['slider', 'viewmodel_roll', 'Tilt inward', -45, 45, 1],
   ]],
-  ['Weapons', [
-    ['gunwindow'],
+  ['Gun skins', [
+    ['guns'],
     ...LOOK_GUNS.map((name) => ['looks', `cl_finish_${name}`, WEAPONS[WEAPON_ID[name]].label, name]),
   ]],
-  ['Recordings', 'recordings'], // the start menu's only, so last (renderSettings)
+  ['Sound', [
+    ['slider', 'volume', 'Volume', 0, 1, 0.01],
+    ['slider', 'snd_footstep_volume', 'Footsteps', 0, 2, 0.01],
+    ['slider', 'snd_musicvolume', 'Music', 0, 1, 0.01],
+  ]],
+  ['Recordings', null], // the start menu's only (renderRecordings)
 ];
 
-// A swatch of look `key` (client/models/looks.js) for the Weapons tab: the paint and the
+// A swatch of look `key` (client/models/looks.js) for the Gun skins page: the paint and the
 // pattern drawn with CSS.
 function swatchStyle(key) {
   const look = LOOKS[key];
@@ -144,36 +180,13 @@ function swatchStyle(key) {
   }
 }
 
-// The print settings the Video tab's window compares against their defaults while the
-// compare button is held.
-const PRINT_CVARS = ['r_comic', 'r_inkwidth', 'r_halftone', 'r_halftone_style', 'r_crosshair_clearzone',
-  'r_shadebands', 'r_shadowlift', 'mat_viewportscale', 'r_inkaa'];
+// The settings the picture behind the menu shows, set to their defaults while the Picture
+// page's compare button is held.
+const PRINT_CVARS = ['r_comic', 'r_inkwidth', 'r_halftone', 'r_halftone_style', 'r_crosshair_clearzone', 'r_shadebands',
+  'r_shadowlift', 'r_crispshadows', 'r_wallmarks', 'mat_viewportscale', 'r_inkaa', 'r_ink_lowres', 'r_hidpi'];
 
-// The Controls tab: the mouse first, then the keys; the touch settings (client/touch.js) on a
-// touch screen, the gamepad's once a pad was seen.
-const MOUSE_ROWS = [
-  ['section', null, 'Mouse'],
-  ['slider', 'sensitivity', 'Sensitivity', 0.1, 8, 0.01],
-  ['invert', 'm_pitch', 'Invert mouse'],
-  ['slider', 'zoom_sensitivity_ratio_mouse', 'Scoped sensitivity ratio', 0.1, 3, 0.01],
-  ['toggle', 'm_rawinput', 'Raw input'],
-];
-const TOUCH_ROWS = [
-  ['section', null, 'Touch controls (phones and tablets)'],
-  ['slider', 'touch_opacity', 'Button opacity', 0.1, 1, 0.05],
-  ['slider', 'touch_scale', 'Button size', 0.7, 1.4, 0.05],
-  ['toggle', 'touch_fire_left', 'Second fire button on the left'],
-];
-const PAD_ROWS = [
-  ['section', null, 'Gamepad'],
-  ['slider', 'joy_yaw', 'Look speed (degrees a second)', 30, 540, 10],
-  ['slider', 'joy_pitch', 'Look speed up and down', 30, 540, 10],
-  ['slider', 'joy_deadzone', 'Look stick dead zone', 0, 0.6, 0.05],
-  ['slider', 'joy_response', 'Look response curve (1 linear, 2 fine near the center)', 1, 4, 0.25],
-  ['toggle', 'joy_invert', 'Invert the look stick'],
-  ['toggle', 'joy_swap', 'Swap the sticks'],
-];
-// The controls tab: [label, command] per action, in groups.
+
+// The Controls page's keys: [label, command] per action, in groups.
 const ACTIONS = [
   ['Movement', [['Forward', '+forward'], ['Back', '+back'], ['Strafe left', '+moveleft'], ['Strafe right', '+moveright'],
     ['Jump', '+jump'], ['Crouch', '+duck'], ['Walk', '+speed']]],
@@ -184,9 +197,9 @@ const ACTIONS = [
     ['Team menu', 'teammenu'],
     ['Chat', 'messagemode'], ['Team chat', 'messagemode2'], ['Vote yes', 'vote option1'], ['Vote no', 'vote option2'],
     ['Console', 'toggleconsole']]],
-  ['Radio', [['Radio: commands', 'radio1'], ['Radio: group', 'radio2'], ['Radio: answers', 'radio3'], ['Ping', 'player_ping']]],
-  ['Practice (the demo mode)', [['Noclip', 'noclip'], ['Save position', 'save_pos'], ['Load position', 'load_pos'],
-    ['Place a bot where you look', 'bot_place']]],
+  ['Radio', [['Commands', 'radio1'], ['Group', 'radio2'], ['Answers', 'radio3'], ['Ping', 'player_ping']]],
+  ['Sandbox', [['Noclip', 'noclip'], ['Save position', 'save_pos'], ['Load position', 'load_pos'],
+    ['Place a bot', 'bot_place']]],
 ];
 // The browser lists a pad only once one of its buttons was pressed.
 const padSeen = () => !!navigator.getGamepads && [...navigator.getGamepads()].some(Boolean);
@@ -197,7 +210,7 @@ const touchScreen = () => matchMedia('(any-pointer: coarse)').matches;
 // server runs in a worker) and edit maps.
 const hasWebTransport = () => typeof WebTransport !== 'undefined';
 const NO_WEBTRANSPORT = 'This browser cannot play online: it has no WebTransport (Chrome, Edge and Firefox have it, ' +
-  'Safari from 26.4). Play Offline and the map editor work here.';
+  'Safari from 26.4). Play with bots and the map editor work here.';
 
 const CONFIG_MAX_BYTES = 1 << 20; // an imported settings file (the saved config is ~10 KB)
 
@@ -236,58 +249,54 @@ const dropZone = (accept, text, take) => {
 
 export class Menu {
   // con, cv, binds: the client console (client/settings.js); config: { text, load }, the
-  // saved settings as a file's text and one taken back (Export / Import settings).
+  // saved settings as a file's text and one taken back (Export / Import).
   constructor(root, con, cv, binds, config) {
     this.root = root;
     this.con = con;
     this.config = config;
     this.configNote = null; // [text, error] after an import, shown under the settings
-    this.shift = [0, 0]; // px the pause menu's settings panel was dragged by (to see the gun under it)
+    this.shift = [0, 0]; // px the pause menu's settings were dragged by (to see the gun under them)
     this.cv = cv;
     this.binds = binds;
     this.inGame = false; // pause menu (in a game) or start menu
     this.online = false; // in game: on a remote server (else practice or the sandbox)
     this.server = false; // in game: server rules (online or practice), so spectating works
-    this.practiceMode = 'deathmatch';
-    this.practicePlayers = 10; // bot_quota fill: bots make up the rest
-    this.demoPlayers = 0; // the demo: no bots unless asked for (targets)
-    this.practiceDifficulty = 1;
-    this.practiceArmoury = true; // the map's own weapons laid out (armoury_entity, the fy_ maps)
-    this.panel = ''; // open panel: '', 'play', 'practice', 'team', 'settings'
-    this.room = ''; // a room's code (a hosted map, server/rooms.js): Play joins it
-    this.roomGone = false; // the room's code did not answer (it closed)
+    this.panel = ''; // open page: '', 'practice', 'play', 'new', 'team', 'settings'
+    // The two games one can set up: with bots in this page, and a room on the server. players:
+    // bot_quota (fill: bots make up the rest); armoury: the map's own weapons laid out.
+    this.setups = {
+      practice: { mode: 'deathmatch', players: 10, difficulty: 1, armoury: true, team: 2 },
+      new: { mode: 'competitive', players: 10, difficulty: 1, armoury: true, listed: true, password: '' },
+    };
+    this.map = ''; // the map picked for either
+    this.mapKind = ''; // the kind of maps listed
     this.ownMap = ''; // the .bsp of the player's own picked (its name; the page holds the bytes)
-    this.practiceOwn = false; // Play Offline starts it (else practiceMap)
-    this.ownError = '';
-    this.tab = 0;
-    this.shownAt = 0;
+    this.useOwn = false; // it is the map picked
+    this.setupError = '';
+    this.creating = false; // a new room is on its way
+    this.room = ''; // a room's code (server/rooms.js): Play online joins it
+    this.host = false; // this browser made it (it holds its password)
+    this.roomGone = false; // the room's code did not answer (it closed)
     this.roomInfo = null; // the room's connect.json, once fetched (null: none picked, or it closed)
     this.listedRooms = []; // rooms.json: the server's listed rooms
     this.roomCount = null; // and [rooms live, the most it holds], null when it did not answer
     this.maps = null; // maps.json
-    this.practiceMap = '';
-    this.practiceTeam = 2;
+    this.page = 'Controls'; // the settings page open
+    this.advanced = false; // its advanced settings show
+    this.shownAt = 0;
     this.message = '';
     this.capture = null; // the key cell waiting for a key: { command, key }
     this.refreshers = []; // settings rows to update from their cvars
-    // The Video tab's window: a hole clipped through the menu over the game canvas, so the
-    // live print shows every setting as it changes (the game at the start menu is a backdrop
-    // scene the page draws while the window is open: `onWindow`).
-    this.hole = null; // the window's inner element while the Video tab is up
-    this.holeRect = ''; // the clip-path last set
-    this.holeBounds = null; // the hole's page rectangle while a scene shows through it
-    this.windowOpen = false;
-    this.windowReady = false; // a scene is drawn under it (else the note shows)
     this.comparing = null; // the print cvar values put back when the compare button is released
     // Set by the game.
     this.onPlay = (_team) => {};
     this.onPractice = (_map, _team, _opts) => {}; // opts.own: the .bsp of the player's own (ownMap)
+    this.onCreate = (_map, _opts) => Promise.resolve(); // a new room made and picked, or rejects with why not
     this.onResume = () => {};
     this.onLeave = () => {};
     this.onTeam = (_team) => {};
     this.onMapFile = (_file) => Promise.resolve(''); // a map file picked: its name, or rejects with why not
     this.onRoom = (_code) => {}; // a listed room picked ('' back to the list)
-    this.onWindow = (_open) => {}; // the Video tab's window opened or closed
     // Recordings (client/demo.js): the saved demos, and what to do with one.
     this.onDemoList = () => Promise.resolve([]); // [{ name, map, seconds, size, at }]
     this.onDemoPlay = (_name) => {};
@@ -297,19 +306,27 @@ export class Menu {
     this.demoError = '';
 
     root.innerHTML = '';
-    this.side = el('div', 'menu-side');
-    const logo = el('div', 'menu-logo');
-    const mark = el('img');
-    mark.src = '/client/favicon.svg';
-    mark.alt = '';
-    logo.append(mark, el('h1', '', 'ComicStrike'));
-    this.side.append(logo);
+    this.bar = el('div', 'menu-bar');
     this.nav = el('nav', 'menu-nav');
-    this.side.append(this.nav);
     this.note = el('div', 'menu-note');
-    this.side.append(this.note);
-    this.body = el('div', 'menu-panel');
-    root.append(this.side, this.body);
+    this.note.setAttribute('role', 'status');
+    const name = el('label', 'menu-name', 'Your name');
+    this.name = el('input');
+    this.name.maxLength = 31;
+    this.name.autocomplete = 'off';
+    this.name.spellcheck = false;
+    this.name.addEventListener('change', () => {
+      const v = this.name.value.trim().slice(0, 31);
+      if (v) cv.name.set(v);
+      this.name.value = cv.name.value;
+    });
+    name.append(this.name);
+    this.bar.append(el('h1', '', 'ComicStrike'), this.nav, this.note, name);
+    this.body = el('div', 'menu-sheet');
+    root.append(this.bar, this.body);
+    setInterval(() => {
+      if (this.visible && !this.inGame && this.panel === 'play' && !this.roomInfo && !document.hidden) this.fetchServer();
+    }, ROOMS_MS);
 
     // Escape steps back; while waiting for a key, every key and button goes to the cell.
     globalThis.addEventListener('keydown', (e) => {
@@ -350,7 +367,7 @@ export class Menu {
     this.fetchServer();
   }
 
-  // The pause menu over the game, optionally with a panel open ('team', 'settings').
+  // The pause menu over the game, optionally with a page open ('team', 'settings').
   showPause(panel = '') {
     if (this.visible && this.inGame && !panel) return;
     this.inGame = true;
@@ -361,42 +378,23 @@ export class Menu {
 
   hide() {
     this.cancelCapture();
+    this.compare(false);
     this.root.classList.remove('open', 'pause');
     document.body.classList.remove('startmenu');
-    this.updateWindow();
   }
 
-  // Tells the game when the Video tab's window comes and goes.
-  updateWindow() {
-    const open = this.visible && this.panel === 'settings' && this.hole !== null && this.hole.isConnected;
-    if (open === this.windowOpen) return;
-    this.windowOpen = open;
-    if (!open) {
-      this.compare(false);
-      this.clip(null);
-    }
-    this.onWindow(open);
+  // Where the open scene behind the start menu begins, in pixels from the left: beside the bar,
+  // or beside the settings while the Picture page changes how that scene is printed.
+  get sceneLeft() {
+    const e = this.panel === 'settings' && this.page === 'Picture' ? this.body : this.bar;
+    return e.offsetLeft + e.offsetWidth;
   }
 
-  // Every frame while the menu is up: keeps the hole where the window is (the panel
-  // scrolls and the page resizes). `ready`: a scene is drawn under it.
-  frameWindow(ready) {
-    if (!this.windowOpen) return;
-    if (ready !== this.windowReady) {
-      this.windowReady = ready;
-      this.hole.classList.toggle('ready', ready);
-    }
-    this.clip(ready ? this.hole.getBoundingClientRect() : null);
-  }
-
-  clip(r) {
-    const path = r && r.width > 0 ? `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ` +
-      `${r.left}px ${r.top}px, ${r.left}px ${r.bottom}px, ${r.right}px ${r.bottom}px, ${r.right}px ${r.top}px, ` +
-      `${r.left}px ${r.top}px)` : '';
-    this.holeBounds = path ? { left: r.left, top: r.top, width: r.width, height: r.height } : null;
-    if (path === this.holeRect) return;
-    this.holeRect = path;
-    this.root.style.clipPath = path;
+  // What the scene is drawn for: it is a still, drawn again when this changes.
+  get sceneKey() {
+    let key = `${this.sceneLeft}`;
+    for (const n of PRINT_CVARS) key += ` ${this.cv[n].value}`;
+    return key;
   }
 
   // Held: the print settings at their defaults, to see what the changes do.
@@ -407,37 +405,46 @@ export class Menu {
     } else if (!on && this.comparing) {
       for (const [cv, v] of this.comparing) cv.set(v);
       this.comparing = null;
-    }
+    } else return;
     this.refresh();
   }
 
   // Busy text while connecting or loading (buttons stay, the note says what happens).
   busy(text) {
     this.message = text;
-    this.note.textContent = text;
+    this.showNote();
+  }
+
+  showNote() {
+    this.note.textContent = this.message;
+    this.note.classList.toggle('error', /^(could not|disconnected|failed)/i.test(this.message));
   }
 
   open() {
     this.cancelCapture();
     this.shownAt = performance.now();
+    this.name.value = this.cv.name.value;
     this.root.classList.add('open');
     this.root.classList.toggle('pause', this.inGame);
     document.body.classList.toggle('startmenu', !this.inGame);
     this.render();
   }
 
+  show(panel) {
+    this.panel = panel;
+    this.render();
+    if (panel === 'play') this.fetchServer();
+  }
+
   back() {
     if (this.capture) return this.cancelCapture();
-    if (this.panel) {
-      this.panel = '';
-      this.render();
-    } else if (this.inGame && performance.now() - this.shownAt > ESCAPE_GRACE_MS) {
-      this.onResume();
-    }
+    if (this.panel) this.show(this.panel === 'new' ? 'play' : '');
+    else if (this.inGame && performance.now() - this.shownAt > ESCAPE_GRACE_MS) this.onResume();
   }
 
   async fetchServer() {
     const room = this.room;
+    const was = this.serverKey();
     try {
       const [info, maps, rooms] = await Promise.all([
         room ? fetch(`/connect.json?room=${room}`).then((r) => (r.ok ? r.json() : null)) : null,
@@ -455,159 +462,294 @@ export class Menu {
       this.roomInfo = this.roomCount = null;
       this.maps = this.maps || [];
     }
-    if (this.visible && !this.inGame) this.render();
+    // Drawn again only when something changed: rebuilt every few seconds, the list lost clicks.
+    if (this.visible && !this.inGame && this.panel !== 'settings' && was !== this.serverKey()) this.render();
+  }
+
+  serverKey() {
+    return JSON.stringify([this.room, this.roomInfo, this.roomGone, this.maps, this.listedRooms, this.roomCount]);
   }
 
   // --- Layout --------------------------------------------------------------------------
 
   render() {
     this.refreshers = [];
-    const nav = this.nav;
-    nav.innerHTML = '';
-    const item = (label, panel, action) => {
-      const b = button(label, action || (() => {
-        this.panel = this.panel === panel ? '' : panel;
-        this.render();
-      }));
-      if (panel && panel === this.panel) b.classList.add('active');
-      nav.append(b);
+    const items = [];
+    const item = (label, panel, action, cls = '') => {
+      const b = button(label, action || (() => this.show(this.panel === panel ? '' : panel)), cls);
+      if (panel && (panel === this.panel || (panel === 'play' && this.panel === 'new'))) {
+        b.classList.add('on');
+        b.setAttribute('aria-current', 'page');
+      }
+      items.push(b);
     };
     if (this.inGame) {
       item('Resume', '', () => this.onResume());
       item('Choose team', 'team');
       item('Settings', 'settings');
-      // The admin page (client/admin.html) in a new tab: this room's or this practice game's.
-      if (!this.online) item('Practice admin', '', () => open('/admin?practice', '_blank'));
-      else if (this.room) item('Room admin', '', () => open(`/admin?room=${this.room}`, '_blank'));
-      item(this.online ? 'Disconnect' : 'Quit practice', '', () => this.onLeave());
+      // The admin page (client/admin.html) in a new tab: our room's or this practice game's.
+      if (!this.online) item('Game settings', '', () => open('/admin?practice', '_blank'));
+      else if (this.host) item('Room settings', '', () => open(`/admin?room=${this.room}`, '_blank'));
+      item('Leave game', '', () => this.onLeave(), 'apart');
     } else {
-      item('Play Online', 'play');
-      item('Play Offline', 'practice');
-      item('Map editor', '', () => open('/client/editor.html', '_blank'));
+      item('Play with bots', 'practice');
+      item('Play online', 'play');
       item('Settings', 'settings');
+      item('Map editor', '', () => open('/client/editor.html', '_blank'), 'apart');
     }
-    this.note.textContent = this.message;
-    this.note.classList.toggle('error', /^(could not|disconnected|failed)/i.test(this.message));
+    this.nav.replaceChildren(...items);
+    this.showNote();
 
     const body = this.body;
-    // The same panel drawn again (a map picked, a setting changed) keeps where the menu, the
-    // panel and its lists were scrolled: rebuilt, Play Offline's map grid snapped to its top.
-    const drawn = `${this.panel}|${this.tab}|${this.inGame}`, same = drawn === this.drawn;
-    const lists = () => body.querySelectorAll('.menu-maps, .menu-settings');
-    const scrolled = same ? [this.root.scrollTop, body.scrollTop, ...[...lists()].map((e) => e.scrollTop)] : null;
+    // The same page drawn again (a map picked, a setting changed) keeps where the menu and its
+    // lists were scrolled, and the keyboard's place.
+    const invite = !this.panel && this.inGame && this.online && this.room;
+    const drawn = `${this.panel}|${this.page}|${this.inGame}|${this.room}`, same = drawn === this.drawn;
+    const lists = () => body.querySelectorAll('.menu-main, .menu-maps, .menu-opts, .menu-list');
+    const controls = () => [...body.querySelectorAll('button, input, select')];
+    const scrolled = same ? [this.root.scrollTop, ...[...lists()].map((e) => e.scrollTop)] : null;
+    const focused = same ? controls().indexOf(document.activeElement) : -1;
     this.drawn = drawn;
-    body.innerHTML = '';
-    if (this.panel === 'play') this.renderPlay(body);
-    else if (this.panel === 'practice') this.renderPractice(body);
-    else if (this.panel === 'team') this.renderTeam(body, (team) => this.onTeam(team));
+    this.preview = this.gunFrame = null;
+    body.className = `menu-sheet page-${this.panel || (invite ? 'invite' : 'none')}`;
+    body.replaceChildren();
+    if (this.panel === 'practice' || this.panel === 'new') this.renderSetup(this.panel === 'new');
+    else if (this.panel === 'play') this.renderPlay();
+    else if (this.panel === 'team') this.renderTeam(this.sheet('Choose team'), (team) => this.onTeam(team));
     else if (this.panel === 'settings') this.renderSettings(body);
-    else if (!this.inGame) this.renderWelcome(body);
-    else if (this.room && this.online) this.renderInvite(body);
-    body.classList.toggle('empty', !this.panel && this.inGame && !(this.room && this.online));
+    else if (invite) this.renderInvite(this.sheet('Invite friends'));
     this.placePanel();
-    this.updateWindow();
+    if (focused >= 0) controls()[focused]?.focus({ preventScroll: true });
     if (scrolled) {
-      [this.root.scrollTop, body.scrollTop] = scrolled;
-      lists().forEach((e, i) => (e.scrollTop = scrolled[2 + i] || 0));
-    }
+      this.root.scrollTop = scrolled[0];
+      lists().forEach((e, i) => (e.scrollTop = scrolled[1 + i] || 0));
+    } else this.root.scrollTop = 0; // (a narrow screen scrolls the whole menu)
   }
 
-  // The start page: what the game is, the server line, the name.
-  renderWelcome(body) {
-    body.append(el('h2', '', 'A comic strip you can shoot in'));
-    body.append(el('p', 'menu-tagline', 'CS:GO’s movement, guns and economy on the classic CS 1.6 maps, ' +
-      'printed live as a comic. Nothing to install.'));
-    const n = this.listedRooms.length;
-    body.append(el('p', 'menu-server', this.roomCount ? `Online now: ${n} public room${n === 1 ? '' : 's'}`
-      : this.maps ? 'No server answered: Play Offline still works.' : 'Looking for the server...'));
-    const row = el('label', 'menu-row');
-    row.append(el('span', '', 'Name'));
-    const name = el('input');
-    name.maxLength = 31;
-    name.value = this.cv.name.value;
-    name.addEventListener('change', () => {
-      const v = name.value.trim().slice(0, 31);
-      if (v) this.cv.name.set(v);
-      name.value = this.cv.name.value;
-    });
-    row.append(name);
-    body.append(row);
+  // The open page's heading (`side`: what stands at its right end) and the part under it.
+  sheet(title, side = null) {
+    const head = el('div', 'menu-head');
+    head.append(el('h2', '', title));
+    if (side) head.append(side);
+    const main = el('div', 'menu-main');
+    this.body.append(head, main);
+    return main;
   }
 
-  // Play Online: the rooms (every game on the server is one), or the room picked (a link, Join)
-  // with its teams.
-  renderPlay(body) {
-    const s = this.roomInfo;
-    if (s) return this.renderRoom(body, s);
-    if (this.roomGone) {
-      body.append(el('p', 'menu-hint', `Room ${this.room} has closed: join another or make one.`));
-    }
-    if (!this.roomCount) return body.append(el('p', 'menu-server', this.maps ? 'No server answered.' : 'Looking for the server...'));
-    if (!hasWebTransport()) return body.append(el('p', 'menu-hint', NO_WEBTRANSPORT));
-    const [live, max] = this.roomCount, listed = this.listedRooms;
-    const head = el('h2', '', 'Rooms ');
-    head.append(el('span', 'menu-badge', `${live}/${max} open`));
-    body.append(head);
-    if (!listed.length) body.append(el('p', 'menu-hint', 'No public room right now: make one.'));
-    for (const r of listed) {
-      const row = el('div', 'menu-row menu-demo');
-      row.append(el('span', '', r.map), el('span', 'menu-hint',
-        `${MODE_LABELS[r.mode] || r.mode} · ${r.players}/${r.maxPlayers} players${r.password ? ' · password' : ''}`),
-      button('Join', () => this.onRoom(r.room)));
-      body.append(row);
-    }
-    const create = button('Create a room', () => open('/admin?new', '_blank')); // the admin page's new room
-    create.title = 'A room on one of this server\'s maps or a .bsp of your own';
-    create.disabled = live >= max;
-    body.append(create);
-    if (live >= max) body.append(el('p', 'menu-hint', 'Every room is taken: try again when one closes.'));
+  // The page's foot, always in view: a line of text and the page's one big button.
+  foot(text, go = null) {
+    const f = el('div', 'menu-foot');
+    f.append(el('span', 'menu-hint', text));
+    if (go) f.append(go);
+    this.body.append(f);
+    return f;
   }
 
-  // The room picked: its line (s: its connect.json), its password field and its teams.
-  renderRoom(body, s) {
-    body.append(el('h2', '', `Room ${this.room}`));
-    body.append(el('p', 'menu-hint', 'Share this page\'s address to invite friends.'));
-    body.append(el('p', 'menu-server', `${s.map} · ${MODE_LABELS[s.mode] || s.mode || 'Competitive'} · ` +
-      `${s.players}/${s.maxPlayers} players` + (s.password ? ' · password' : '')));
-    const back = button('Back to the rooms', () => this.onRoom(''));
-    if (!hasWebTransport()) return body.append(el('p', 'menu-hint', NO_WEBTRANSPORT), back);
-    if (s.password) { // sv_password: the `password` cvar goes in the HELLO
-      const row = el('label', 'menu-row');
+  // One of a few choices in a row of joined buttons, under a small heading.
+  choice(body, label, options, value, set, cls = '') {
+    const box = el('div', 'menu-choice');
+    const row = el('div', `menu-seg ${cls}`);
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', label);
+    for (const [v, text, own] of options) {
+      const b = button(text, () => {
+        set(v);
+        this.render();
+      }, own || '');
+      if (v === value) b.classList.add('on');
+      b.setAttribute('aria-pressed', v === value);
+      row.append(b);
+    }
+    box.append(el('h3', '', label), row);
+    body.append(box);
+  }
+
+  // --- Setting up a game ---------------------------------------------------------------
+
+  // Play with bots, or a new room (`online`): the maps on the left, the game's options beside them.
+  renderSetup(online) {
+    const s = this.setups[online ? 'new' : 'practice'], maps = this.maps || [];
+    if (!maps.includes(this.map)) this.map = defaultMap(maps) || '';
+    if (!this.ownMap) this.useOwn = false;
+    else if (!maps.length) this.useOwn = true;
+    const main = online ? this.sheet('New room', button('Back to rooms', () => this.show('play'), 'menu-link'))
+      : this.sheet('Play with bots');
+    main.classList.add('menu-setup');
+    this.renderMaps(main, maps, online);
+    const opts = el('div', 'menu-opts');
+    main.append(opts);
+    this.choice(opts, 'Mode', MODES.map((m) => [m.name, m.label]), s.mode, (v) => {
+      // Another mode may count its bots otherwise: the demo's targets apart, Wingman 2 a side.
+      const other = (v === 'demo') !== (s.mode === 'demo') || !botOptions(v)[1].some(([n]) => n === s.players);
+      s.mode = v;
+      if (other) s.players = botsFor(v);
+    }, 'grid');
+    if (s.mode === 'demo') opts.append(el('p', 'menu-hint', 'Free weapons, endless ammo, no dying. Bots are targets.'));
+    if (!online) {
+      this.choice(opts, 'Team', [[2, 'Terrorists', 't'], [3, 'Counter-Terrorists', 'ct']], s.team, (v) => (s.team = v));
+    }
+    const [label, counts] = botOptions(s.mode);
+    this.choice(opts, label, counts, s.players, (v) => (s.players = v));
+    if (s.players) {
+      this.choice(opts, 'Bot skill', [[0, 'Easy'], [1, 'Normal'], [2, 'Hard'], [3, 'Expert']], s.difficulty,
+        (v) => (s.difficulty = v));
+    }
+    // Weapons some maps leave lying at the spawns; the gun games arm by level: never laid out.
+    if (!modeNamed(s.mode).ladder && (this.useOwn || mapKind(this.map) === 'fun')) {
+      this.choice(opts, 'Weapons on the ground', [[true, 'Yes'], [false, 'No']], s.armoury, (v) => (s.armoury = v));
+    }
+    if (online) {
+      this.choice(opts, 'Who can join', [[true, 'Anyone'], [false, 'People with the link']], s.listed, (v) => (s.listed = v));
+      const box = el('label', 'menu-choice');
       const pw = el('input');
+      pw.type = 'password';
+      pw.maxLength = 63;
+      pw.autocomplete = 'new-password';
+      pw.value = s.password;
+      pw.addEventListener('input', () => (s.password = pw.value));
+      box.append(el('h3', '', 'Password, if you want one'), pw);
+      opts.append(box);
+    }
+    const map = this.useOwn ? this.ownMap : this.map, own = this.useOwn;
+    const game = { mode: s.mode, players: s.players, difficulty: s.difficulty, armoury: s.armoury, own };
+    const go = button(!online ? 'Start' : this.creating ? 'Creating...' : 'Create room', () => {
+      if (!online) return this.onPractice(map, s.team, game);
+      this.creating = true;
+      this.setupError = '';
+      this.render();
+      this.onCreate(map, { ...game, listed: s.listed, password: s.password }).then(() => {
+        this.panel = 'play';
+      }, (err) => {
+        this.setupError = err.message || String(err);
+      }).finally(() => {
+        this.creating = false;
+        if (this.visible && !this.inGame) this.render();
+      });
+    }, 'menu-go');
+    go.disabled = !map || this.creating || (online && !hasWebTransport());
+    const foot = this.foot(this.setupError || (online && !hasWebTransport() ? NO_WEBTRANSPORT
+      : !map ? (this.maps ? 'No maps here: open a .bsp file of your own.' : 'Loading maps...')
+      : `${map}, ${modeNamed(s.mode).label}`), go);
+    foot.classList.toggle('error', !!this.setupError);
+  }
+
+  // The maps of one kind as a list, the kinds over it, a .bsp of the player's own under it.
+  renderMaps(main, maps, online) {
+    const box = el('div', 'menu-mapbox'), kinds = el('div', 'menu-kinds'), list = el('div', 'menu-maps');
+    const some = MAP_KINDS.filter(([k]) => maps.some((m) => mapKind(m) === k));
+    if (!some.some(([k]) => k === this.mapKind)) this.mapKind = this.map ? mapKind(this.map) : '';
+    for (const [k, label] of some) {
+      const b = button(label, () => {
+        this.mapKind = k;
+        this.render();
+      });
+      b.classList.toggle('on', k === this.mapKind);
+      b.setAttribute('aria-pressed', k === this.mapKind);
+      kinds.append(b);
+    }
+    const line = (text, own) => {
+      const b = button(text, () => {
+        this.useOwn = own;
+        if (!own) this.map = text;
+        this.setupError = '';
+        this.render();
+      });
+      const on = own ? this.useOwn : !this.useOwn && text === this.map;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on);
+      if (own) b.append(el('small', '', 'yours'));
+      list.append(b);
+    };
+    if (this.ownMap) line(this.ownMap, true);
+    for (const m of maps) if (mapKind(m) === this.mapKind) line(m, false);
+    const own = dropZone('.bsp', 'Open a .bsp file...', (file) => {
+      if (!file) return;
+      this.setupError = '';
+      own.classList.add('busy');
+      this.onMapFile(file).then((name) => {
+        this.ownMap = name;
+        this.useOwn = true;
+      }, (err) => {
+        this.setupError = err.message || String(err);
+      }).finally(() => this.render());
+    });
+    own.title = online ? 'A Counter-Strike 1.6 map of your own. The server keeps it only while the room is open.'
+      : 'A Counter-Strike 1.6 map of your own. It stays in this page.';
+    box.append(kinds, list, own);
+    main.append(box);
+  }
+
+  // --- Rooms ---------------------------------------------------------------------------
+
+  // Play online: the rooms (every game on the server is one), or the room picked (a link, Join)
+  // with its teams.
+  renderPlay() {
+    if (this.roomInfo) return this.renderRoom(this.roomInfo);
+    const count = this.roomCount, rooms = this.listedRooms;
+    const main = this.sheet('Rooms', count && el('span', 'menu-hint', `${count[0]} of ${count[1]} in use`));
+    if (this.roomGone) main.append(el('p', 'menu-error', 'That room has closed.'));
+    if (!count) return main.append(el('p', '', this.maps ? 'The server does not answer.' : 'Looking for rooms...'));
+    if (!hasWebTransport()) return main.append(el('p', '', NO_WEBTRANSPORT));
+    if (rooms.length) {
+      const table = el('table', 'menu-rooms'), top = el('tr');
+      for (const t of ['Map', 'Mode', 'Players', '', '']) top.append(el('th', '', t));
+      table.append(top);
+      for (const r of rooms) {
+        const row = el('tr'), join = el('td');
+        const b = button('Join', () => this.onRoom(r.room));
+        b.setAttribute('aria-label', `Join ${r.map}`);
+        join.append(b);
+        row.append(el('td', 'map', r.map), el('td', '', modeNamed(r.mode).label), el('td', '', `${r.players} / ${r.maxPlayers}`),
+          el('td', 'menu-hint', r.password ? 'Password' : ''), join);
+        table.append(row);
+      }
+      main.append(table);
+    } else main.append(el('p', '', 'No public rooms right now. Make one and send the link to your friends.'));
+    const full = count[0] >= count[1];
+    // Not disabled when full: a new room replaces one this address made before (server/rooms.js).
+    this.foot(full ? 'All rooms are in use. Try again in a few minutes.' : '', button('New room', () => this.show('new'), 'menu-go'));
+  }
+
+  // The room picked (s: its connect.json): the link that brings friends in, its password field, its teams.
+  renderRoom(s) {
+    const main = this.sheet(s.map, button('Back to rooms', () => this.onRoom(''), 'menu-link'));
+    main.append(el('p', 'menu-facts', `${modeNamed(s.mode).label}, ${s.players} of ${s.maxPlayers} players`));
+    if (!hasWebTransport()) return main.append(el('p', '', NO_WEBTRANSPORT));
+    if (s.password) { // sv_password: the `password` cvar goes in the HELLO
+      const box = el('label', 'menu-choice'), pw = el('input');
       pw.type = 'password';
       pw.autocomplete = 'off';
       pw.maxLength = 63;
       pw.value = this.cv.password.value;
       pw.addEventListener('input', () => this.cv.password.set(pw.value));
-      row.append(el('span', '', 'Password'), pw);
-      body.append(row);
+      box.append(el('h3', '', 'Password'), pw);
+      main.append(box);
     }
-    this.renderTeam(body, (team) => this.onPlay(team), true);
-    body.append(back);
+    this.renderTeam(main, (team) => this.onPlay(team), true);
+    this.renderInvite(main, 'Invite friends');
   }
 
   // Team buttons, CS:GO jointeam numbers: 1 spectators (online only), 2 Terrorists,
   // 3 Counter-Terrorists; 0 auto-select.
-  renderTeam(body, pick, auto = false) {
-    if (!auto) body.append(el('h2', '', 'Choose team'));
+  renderTeam(main, pick, auto = false) {
+    if (auto) main.append(el('h3', '', 'Join as'));
     const row = el('div', 'menu-teams');
-    row.append(button('Terrorists', () => pick(2), 't'));
-    row.append(button('Counter-Terrorists', () => pick(3), 'ct'));
-    if (auto) row.append(button('Auto-select', () => pick(0)));
-    if (auto || this.server) row.append(button('Spectate', () => pick(1), 'spec'));
-    body.append(row);
+    row.append(button('Terrorists', () => pick(2), 't'), button('Counter-Terrorists', () => pick(3), 'ct'));
+    if (auto) row.append(button('Either team', () => pick(0)));
+    if (auto || this.server) row.append(button('Just watch', () => pick(1)));
+    main.append(row);
   }
 
-  // In a room: the link that brings friends in.
-  renderInvite(body) {
-    body.append(el('h2', '', `Room ${this.room}`));
-    body.append(el('p', 'menu-hint', 'Friends who open this link join your room:'));
-    const row = el('div', 'menu-row menu-invite');
+  // The link that brings friends into the room.
+  renderInvite(main, title = '') {
+    if (title) main.append(el('h3', '', title));
+    const row = el('div', 'menu-invite');
     const link = el('input');
     link.readOnly = true;
+    link.setAttribute('aria-label', 'The room\'s link');
     link.value = `${location.origin}/?room=${this.room}`;
     link.addEventListener('focus', () => link.select());
-    const copy = button('Copy', () => {
+    const copy = button('Copy link', () => {
       link.select();
       const done = () => {
         copy.textContent = 'Copied';
@@ -616,21 +758,67 @@ export class Menu {
       else if (document.execCommand('copy')) done();
     });
     row.append(link, copy);
-    body.append(row);
-    body.append(el('p', 'menu-hint', 'It closes a few minutes after the last player leaves.'));
+    main.append(row, el('p', 'menu-hint', 'Anyone with this link can join. The room closes soon after the last player leaves.'));
   }
 
-  // Settings' Recordings tab: the demos recorded in this browser (record <name> ... stop in a
-  // game), each played back, downloaded or deleted, and a .csdemo file from the disk to play.
+  // --- Settings ------------------------------------------------------------------------
+
+  renderSettings(body) {
+    // In a game, with a mouse: a grip to drag the settings aside and watch the view (the gun)
+    // while trying the sliders.
+    if (this.inGame && matchMedia('(pointer: fine)').matches) body.append(this.grip());
+    const touch = touchScreen(), pad = padSeen();
+    // Recordings only at the start menu: playing a demo would leave the game.
+    const pages = PAGES.filter(([n]) => (n !== 'Touch' || touch) && (n !== 'Gamepad' || pad) && (n !== 'Recordings' || !this.inGame));
+    const [name, rows] = pages.find(([n]) => n === this.page) || pages[0];
+    this.page = name;
+    const main = this.sheet('Settings', rows && button('Reset this page', () => {
+      if (!confirm(`Set everything on the ${name} page back to its default?`)) return;
+      for (const row of rows) if (row[1]) this.cv[row[1]].set(this.cv[row[1]].defaultValue);
+      if (name === 'Controls') this.con.exec('binddefaults');
+      this.render();
+    }, 'menu-link'));
+    main.classList.add('menu-settings');
+    const tabs = el('div', 'menu-pages'), list = el('div', 'menu-list');
+    for (const [n] of pages) {
+      const b = button(n, () => {
+        this.page = n;
+        this.configNote = null;
+        this.advanced = false;
+        this.render();
+      });
+      b.classList.toggle('on', n === name);
+      if (n === name) b.setAttribute('aria-current', 'page');
+      tabs.append(b);
+    }
+    main.append(tabs, list);
+    if (!rows) return this.renderRecordings(list);
+    const more = rows.findIndex(([kind]) => kind === 'more');
+    const custom = this.cv.cl_crosshaircolor.number === CUSTOM_COLOR;
+    for (const [i, row] of rows.entries()) {
+      if (i === more) {
+        const n = rows.length - more - 1;
+        list.append(button(this.advanced ? 'Hide advanced settings' : `Show ${n} advanced settings`, () => {
+          this.advanced = !this.advanced;
+          this.render();
+        }, 'menu-link menu-more'));
+        if (!this.advanced) break;
+      } else if (row[0] === 'keys') this.renderKeys(list, pad);
+      else if (row[0] === 'compare' && this.inGame) continue; // the scene behind the start menu shows it
+      else if (custom || !/^cl_crosshaircolor_/.test(row[1])) list.append(this.settingRow(row));
+    }
+    this.configRow();
+    this.refresh();
+  }
+
+  // The Recordings page: the demos recorded in this browser (record <name> ... stop in a game),
+  // each played back, downloaded or deleted, and a .csdemo file from the disk to play.
   renderRecordings(body) {
-    const how = el('p', 'menu-hint', 'To record a game, type record <name> in the console (`), then stop.');
-    how.title = 'A demo plays back as a spectator: fly freely, or jump to watch through a player\'s eyes. ' +
-      'demo_pause and demo_timescale control it.';
-    body.append(how);
-    body.append(dropZone('.csdemo', 'Drop a .csdemo file here, or click to choose one', (file) => {
+    body.append(el('p', 'menu-hint', 'To record a game, open the console (`) and type record and a name. Type stop to end.'));
+    body.append(dropZone('.csdemo', 'Open a .csdemo file...', (file) => {
       if (file) this.onDemoFile(file);
     }));
-    if (this.demoError) body.append(el('p', 'menu-hint menu-error', this.demoError));
+    if (this.demoError) body.append(el('p', 'menu-error', this.demoError));
     const list = el('div', 'menu-demos');
     list.append(el('p', 'menu-hint', 'Loading...'));
     body.append(list);
@@ -641,200 +829,22 @@ export class Menu {
       for (const d of demos) {
         const row = el('div', 'menu-row menu-demo');
         const when = new Date(d.at).toLocaleString();
-        row.append(el('span', '', d.name), el('span', 'menu-hint',
-          `${d.map} · ${Math.floor(d.seconds / 60)}:${String(Math.floor(d.seconds % 60)).padStart(2, '0')} · ` +
-          `${(d.size / 1048576).toFixed(1)} MB · ${when}`),
-        button('Play', () => this.onDemoPlay(d.name)), button('Download', () => this.onDemoDownload(d.name)),
+        const what = el('span', 'label', d.name);
+        what.append(el('small', '',
+          `${d.map}, ${Math.floor(d.seconds / 60)}:${String(Math.floor(d.seconds % 60)).padStart(2, '0')}, ` +
+          `${(d.size / 1048576).toFixed(1)} MB, ${when}`));
+        row.append(what, button('Play', () => this.onDemoPlay(d.name)), button('Download', () => this.onDemoDownload(d.name)),
         button('Delete', () => confirm(`Delete the recording ${d.name}?`) && this.onDemoDelete(d.name).then(() => this.render())));
         list.append(row);
       }
     }, (err) => {
-      if (list.isConnected) list.replaceChildren(el('p', 'menu-hint menu-error', `Could not read the recordings: ${err.message || err}`));
+      if (list.isConnected) list.replaceChildren(el('p', 'menu-error', `Could not read the recordings: ${err.message || err}`));
     });
-  }
-
-  // A drop zone for a .bsp of the player's own (Your map), checked and kept in the page by
-  // onMapFile; picked, it is the map Play Offline starts.
-  ownDrop(text) {
-    const pick = dropZone('.bsp', text, (file) => {
-      if (!file) return;
-      this.ownError = '';
-      pick.classList.add('busy');
-      this.onMapFile(file).then((name) => {
-        this.ownMap = name;
-        this.practiceOwn = true;
-      }, (err) => {
-        this.ownError = err.message || String(err);
-      }).finally(() => this.render());
-    });
-    pick.title = 'Any GoldSrc map (CS 1.6, BSP version 30) you have';
-    return pick;
-  }
-
-  // A row of buttons, one picked.
-  choice(body, label, options, value, set, tip = '') {
-    const row = el('div', 'menu-row menu-choice');
-    const name = el('span', '', label);
-    if (tip) name.title = tip;
-    row.append(name);
-    const opts = el('div', 'menu-opts'); // wraps onto more lines in a narrow panel
-    for (const [v, text] of options) {
-      const b = button(text, () => {
-        set(v);
-        this.render();
-      });
-      if (v === value) b.classList.add('active');
-      opts.append(b);
-    }
-    row.append(opts);
-    body.append(row);
-  }
-
-  // Play Offline's game: the team, the mode (the demo's bots optional, targets counted apart),
-  // the bots and their difficulty, the map's weapons. Returns them as onPractice takes them.
-  renderGame(body) {
-    const demo = this.practiceMode === 'demo';
-    const teams = el('div', 'menu-teams');
-    for (const [n, label, cls] of [[2, 'Terrorists', 't'], [3, 'Counter-Terrorists', 'ct']]) {
-      const b = button(label, () => {
-        this.practiceTeam = n;
-        this.render();
-      }, cls);
-      if (n === this.practiceTeam) b.classList.add('active');
-      teams.append(b);
-    }
-    body.append(teams);
-    this.choice(body, 'Mode', Object.entries(MODE_LABELS), this.practiceMode, (v) => {
-      this.practiceMode = v;
-    });
-    if (demo) {
-      body.append(el('p', 'menu-hint', 'Free buys anywhere, endless ammo, no dying: try everything. ' +
-        'Targets are bots that respawn.'));
-    }
-    const [botLabel, botOpts] = botOptions(this.practiceMode);
-    let players = demo ? this.demoPlayers : this.practicePlayers;
-    if (!botOpts.some(([v]) => v === players)) { // the mode changed under a count it has not
-      players = botOpts[botOpts.length - 1][0];
-      if (demo) this.demoPlayers = players;
-      else this.practicePlayers = players;
-    }
-    this.choice(body, botLabel, botOpts, players, (v) => {
-      if (demo) this.demoPlayers = v;
-      else this.practicePlayers = v;
-    });
-    if (players) {
-      this.choice(body, 'Difficulty', [[0, 'Easy'], [1, 'Normal'], [2, 'Hard'], [3, 'Expert']], this.practiceDifficulty, (v) => {
-        this.practiceDifficulty = v;
-      });
-    }
-    const mode = this.practiceMode;
-    if (!modeNamed(mode).ladder) { // the gun games arm by level: never laid out
-      this.choice(body, 'Map weapons', [[true, 'Laid out'], [false, 'None']], this.practiceArmoury, (v) => {
-        this.practiceArmoury = v;
-      }, 'Weapons some maps leave lying at the spawns (the fy_ maps), back every round');
-    }
-    return { mode, players, difficulty: this.practiceDifficulty, armoury: this.practiceArmoury };
-  }
-
-  // Play Offline: practice in this page on one of the server's maps or (practiceOwn) on a .bsp of
-  // the player's own, its Your map tile in the grid (nothing leaves the page).
-  renderPractice(body) {
-    const maps = this.maps || [];
-    if (!maps.includes(this.practiceMap)) this.practiceMap = defaultMap(maps);
-    if (!this.ownMap) this.practiceOwn = false;
-    else if (!maps.length) this.practiceOwn = true;
-    const grid = el('div', 'menu-maps');
-    const tile = (label, own, m) => {
-      const b = button(label, () => {
-        this.practiceOwn = own;
-        if (!own) this.practiceMap = m;
-        this.render();
-      });
-      b.title = label;
-      if (!own) b.dataset.kind = mapKind(m);
-      if (own ? this.practiceOwn : !this.practiceOwn && m === this.practiceMap) b.classList.add('active');
-      grid.append(b);
-    };
-    grid.append(this.ownDrop(this.ownMap ? 'Another .bsp...' : 'Your map (.bsp)...')); // first: the grid scrolls
-    if (this.ownMap) tile(`${this.ownMap} (yours)`, true);
-    for (const [kind, label] of MAP_KINDS) {
-      const some = maps.filter((m) => mapKind(m) === kind);
-      if (some.length) grid.append(el('h3', '', label));
-      for (const m of some) tile(m, false, m);
-    }
-    body.append(grid);
-    if (!maps.length) {
-      body.append(el('p', 'menu-hint', this.maps ? 'No maps found in maps/: drop a .bsp of your own on Your map.'
-        : 'Loading maps...'));
-    }
-    if (this.ownError) body.append(el('p', 'menu-hint menu-error', this.ownError));
-    const own = this.practiceOwn;
-    if (own) {
-      body.append(el('p', 'menu-hint', 'Your map plays in this page: nothing is sent anywhere.'));
-    } else if (!maps.length) return;
-    const opts = this.renderGame(body);
-    this.foot(body).append(button('Start', () => this.onPractice(own ? this.ownMap : this.practiceMap, this.practiceTeam,
-      { ...opts, own }), 'menu-go'));
-  }
-
-  // The panel's foot: its actions, kept in view at the panel's bottom while the rest scrolls.
-  foot(body) {
-    const f = el('div', 'menu-foot');
-    body.append(f);
-    return f;
-  }
-
-  // --- Settings ------------------------------------------------------------------------
-
-  renderSettings(body) {
-    this.hole = null;
-    // In a game, with a mouse: a grip to drag the panel aside and watch the view (the gun) while
-    // trying the sliders.
-    if (this.inGame && matchMedia('(pointer: fine)').matches) body.append(this.grip());
-    // Recordings only at the start menu: playing a demo would leave the game.
-    const shown = this.inGame ? TABS.length - 1 : TABS.length;
-    if (this.tab >= shown) this.tab = 0;
-    const tabs = el('div', 'menu-tabs');
-    TABS.slice(0, shown).forEach(([name], i) => {
-      const b = button(name, () => {
-        this.tab = i;
-        this.configNote = null;
-        this.render();
-      });
-      if (i === this.tab) b.classList.add('active');
-      tabs.append(b);
-    });
-    body.append(tabs);
-    const [, rows] = TABS[this.tab];
-    const list = el('div', 'menu-settings');
-    if (rows === 'recordings') {
-      body.append(list);
-      return this.renderRecordings(list);
-    }
-    // The Video tab's window (the start menu only: in a game the print is right there)
-    // stays put above the list, which scrolls under it.
-    // The Weapons tab's gun preview too, in a game as well.
-    const pinned = (row) => row[0] === 'gunwindow' || (row[0] === 'window' && !this.inGame);
-    if (rows) for (const row of rows) if (pinned(row)) body.append(this.settingRow(row));
-    body.append(list);
-    const pad = !rows && padSeen();
-    const all = rows || [...MOUSE_ROWS, ...(touchScreen() ? TOUCH_ROWS : []), ...(pad ? PAD_ROWS : [])];
-    for (const row of all) if (row[0] !== 'window' && row[0] !== 'gunwindow') list.append(this.settingRow(row));
-    if (!rows) this.renderControls(list, pad, MOUSE_ROWS.length);
-    const foot = this.foot(body);
-    foot.append(button('Restore defaults', () => {
-      for (const row of all) if (row[1]) this.cv[row[1]].set(this.cv[row[1]].defaultValue);
-      if (rows) return this.refresh();
-      this.con.exec('binddefaults');
-      this.render();
-    }, 'menu-reset'));
-    this.configRow(foot);
-    this.refresh();
   }
 
   // The settings panel's grip: dragging it moves the panel, a double click puts it back.
   grip() {
-    const grip = el('div', 'menu-grip', 'Drag here to move the settings (double click: back)');
+    const grip = el('div', 'menu-grip', 'Drag to move');
     grip.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
       e.preventDefault();
@@ -860,8 +870,8 @@ export class Menu {
     return grip;
   }
 
-  // The settings panel moved by `shift` in a game (in place otherwise), kept inside the window
-  // (past its edge it made the menu scroll), its top first when it is taller.
+  // The settings moved by `shift` in a game (in place otherwise), kept inside the window, their
+  // top first when they are taller.
   placePanel() {
     const b = this.body;
     b.style.transform = '';
@@ -873,9 +883,9 @@ export class Menu {
     b.style.transform = `translate(${x}px, ${y}px)`;
   }
 
-  // Export settings (every setting and bind as a .cfg file, the saved config's text) and
-  // Import settings (such a file taken back: client/settings.js importConfig), under every tab.
-  configRow(body) {
+  // The settings' foot: Export (every setting and bind as a .cfg file, the saved config's text)
+  // and Import (such a file taken back: client/settings.js importConfig).
+  configRow() {
     const input = el('input');
     input.type = 'file';
     input.accept = '.cfg,.txt';
@@ -890,46 +900,34 @@ export class Menu {
       if (file.size > CONFIG_MAX_BYTES) return done('That file is too big to be a settings file.', true);
       file.text().then((text) => {
         const n = this.config.load(text);
-        done(n ? `Imported ${n} settings and binds from ${file.name}.` : `No settings in ${file.name}.`, !n);
+        done(n ? `Imported ${n} settings and keys from ${file.name}.` : `No settings in ${file.name}.`, !n);
       }, () => done(`Could not read ${file.name}.`, true));
     });
-    const row = el('div', 'menu-row menu-config');
-    const exp = button('Export', () => downloadFile('comicstrike.cfg', this.config.text() + '\n', 'text/plain'), 'menu-reset');
-    exp.title = 'Every setting and key as a file (comicstrike.cfg)';
-    const imp = button('Import', () => input.click(), 'menu-reset');
-    imp.title = 'Settings and keys from such a file';
-    row.append(exp, imp, input);
-    body.append(row);
-    const note = this.configNote;
-    if (note) body.append(el('p', note[1] ? 'menu-hint menu-error' : 'menu-hint', note[0]));
+    const [text, error] = this.configNote || ['Changes are saved as you make them.', false];
+    const foot = this.foot(text);
+    foot.classList.toggle('error', error);
+    foot.append(button('Export', () => downloadFile('comicstrike.cfg', this.config.text() + '\n', 'text/plain'), 'menu-link'),
+      button('Import', () => input.click(), 'menu-link'), input);
   }
 
   settingRow([kind, name, label, a, b, step]) {
     const cv = this.cv[name];
     if (kind === 'section') return el('h3', '', label);
-    if (kind === 'window') {
-      const wrap = el('div', 'menu-window');
-      this.hole = el('div', 'hole');
-      this.hole.append(el('span', 'note', 'Loading the preview scene...'));
-      wrap.append(this.hole);
-      const row = el('div', 'menu-row menu-compare');
-      const hold = button('Hold to compare with the defaults', () => {}, 'menu-hold');
-      for (const ev of ['mousedown', 'touchstart']) hold.addEventListener(ev, () => this.compare(true));
-      for (const ev of ['mouseup', 'mouseleave', 'touchend', 'touchcancel']) {
+    if (kind === 'compare') {
+      const hold = button('Hold to see the defaults', () => {}, 'menu-link menu-more');
+      const on = (e) => (e.type !== 'keydown' || e.key === ' ' || e.key === 'Enter') && this.compare(true);
+      for (const ev of ['mousedown', 'touchstart', 'keydown']) hold.addEventListener(ev, on);
+      for (const ev of ['mouseup', 'mouseleave', 'touchend', 'touchcancel', 'keyup', 'blur']) {
         hold.addEventListener(ev, () => this.compare(false));
       }
-      wrap.title = 'The game as printed with the settings below';
-      row.append(hold);
-      const box = el('div', 'menu-window-box');
-      box.append(wrap, row);
-      return box;
+      return hold;
     }
-    if (kind === 'gunwindow') {
+    if (kind === 'guns') {
       // The gallery (client/guns.html) with the last gun touched, in its chosen look.
       const wrap = el('div', 'menu-gun');
       this.gunFrame = el('iframe');
-      this.gunFrame.title = 'Weapon preview';
-      wrap.append(this.gunFrame, el('span', 'menu-hint', 'Drag it to turn it. Only you see your looks.'));
+      this.gunFrame.title = 'The gun, drag to turn it';
+      wrap.append(this.gunFrame, el('p', 'menu-hint', 'Drag the gun to turn it. Only you see your skins.'));
       if (!LOOK_GUNS.includes(this.gunShown)) {
         this.gunShown = LOOK_GUNS.find((n) => this.cv[`cl_finish_${n}`].number > 0) || 'ak47';
       }
@@ -937,7 +935,7 @@ export class Menu {
       return wrap;
     }
     if (kind === 'looks') {
-      const row = el('div', 'menu-row menu-looks');
+      const row = el('div', 'menu-row');
       row.title = `${name}: ${cv.help || ''}`;
       const opts = el('span', 'menu-swatches'), note = el('span', 'menu-hint');
       looksOf(a).forEach((key, i) => {
@@ -952,7 +950,7 @@ export class Menu {
         this.refreshers.push(() => sw.classList.toggle('on', (cv.number | 0) === i));
       });
       this.refreshers.push(() => (note.textContent = LOOKS[looksOf(a)[cv.number | 0]].label));
-      row.append(el('span', '', label), opts, note);
+      row.append(el('span', 'label', label), note, opts);
       return row;
     }
     if (kind === 'preview') {
@@ -962,14 +960,16 @@ export class Menu {
       this.refreshers.push(() => this.drawPreview());
       return wrap;
     }
-    const row = el('label', 'menu-row');
+    const row = el('label', 'menu-row'), text = el('span', 'label', label);
     row.title = `${name}: ${cv.help || ''}`;
-    row.append(el('span', '', label));
+    if (NOTES[name]) text.append(el('small', '', NOTES[name]));
+    row.append(text);
     if (kind === 'slider') {
       const range = el('input');
       range.type = 'range';
       const num = el('input', 'num');
       num.type = 'number';
+      num.setAttribute('aria-label', label);
       for (const input of [range, num]) {
         input.min = a;
         input.max = b;
@@ -999,8 +999,11 @@ export class Menu {
       });
     } else if (kind === 'select') {
       const sel = el('select');
-      a.forEach((text, i) => sel.append(new Option(text, i)));
-      sel.addEventListener('change', () => this.set(cv, sel.value));
+      a.forEach((t, i) => sel.append(new Option(t, i)));
+      sel.addEventListener('change', () => {
+        this.set(cv, sel.value);
+        if (name === 'cl_crosshaircolor') this.render(); // the custom color's sliders come and go
+      });
       row.append(sel);
       this.refreshers.push(() => {
         sel.value = cv.number;
@@ -1014,7 +1017,7 @@ export class Menu {
     this.refresh();
   }
 
-  // The Weapons tab's preview: gun `name` in its chosen look.
+  // The Gun skins page's preview: gun `name` in its chosen look.
   showGun(name) {
     this.gunShown = name;
     if (!this.gunFrame) return;
@@ -1056,28 +1059,27 @@ export class Menu {
     return keys.sort((a, b) => rank(a) - rank(b));
   }
 
-  // The keys, after the first `at` rows of the list: a keyboard key and a mouse button a row,
-  // a gamepad button too once a pad was seen (`pad`).
-  renderControls(list, pad, at) {
-    const after = list.children[at] || null;
+  // The keys: a keyboard key and a mouse button a row, a gamepad button too once a pad was seen.
+  renderKeys(list, pad) {
+    list.append(el('p', 'menu-hint menu-keyhelp', 'Click a key, then press the new one. Backspace clears it, Escape cancels.'));
     for (const [group, actions] of ACTIONS) {
-      list.insertBefore(el('h3', '', group), after);
+      list.append(el('h3', '', group));
       for (const [label, command] of actions) {
         const row = el('div', 'menu-row menu-bind');
         row.title = command;
-        row.append(el('span', '', label));
+        row.append(el('span', 'label', label));
         const keys = this.keysOf(command).filter((k) => pad || !PAD_NAMES.includes(k));
         for (let i = 0; i < (pad ? 3 : 2); i++) {
           const key = keys[i] || '';
-          const cell = button(key ? key.toUpperCase() : '-', () => this.startCapture(cell, command, key), 'key');
+          const cell = button(key.toUpperCase(), () => this.startCapture(cell, command, key), 'key');
+          cell.setAttribute('aria-label', `${label}: ${key || 'no key'}`);
           row.append(cell);
         }
-        list.insertBefore(row, after);
+        list.append(row);
       }
     }
-    list.insertBefore(el('p', 'menu-hint', 'Click a key, then press the new one. Backspace clears it, Escape cancels.'), after);
-    list.insertBefore(el('p', 'menu-hint', 'Ctrl+W closes the tab in Firefox, and in Chrome and Edge unless Fullscreen ' +
-      'is on (Video): bind crouch to C there.'), after);
+    list.append(el('p', 'menu-hint', 'Ctrl+W closes the tab, unless Fullscreen while playing is on in Chrome or Edge. ' +
+      'In Firefox, use another crouch key such as C.'));
   }
 
   startCapture(cell, command, key) {

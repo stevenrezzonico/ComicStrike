@@ -20,13 +20,13 @@ const row = (name, key, label, rule, bit, facts = {}) => ({
 export const MODES = [
   row('casual', '0/0', 'Casual', '', 0),
   row('competitive', '0/1', 'Competitive', '', 0),
-  row('competitive_short', '0/1/32', 'Competitive (short)', '', 0), // 16 rounds, a draw at 8-8
+  row('competitive_short', '0/1/32', 'Short match', '', 0), // 16 rounds, a draw at 8-8
   row('wingman', '0/2', 'Wingman', 'wingman', GAME_WINGMAN, { oneSite: true }),
   row('deathmatch', '1/2', 'Deathmatch', 'deathmatch', GAME_DM, { respawns: true, free: true }),
   row('armsrace', '1/0', 'Arms Race', 'armsRace', GAME_ARMSRACE, { respawns: true, earned: true, ladder: ARMS_RACE }),
   row('demolition', '1/1', 'Demolition', 'demolition', GAME_DEMOLITION, { earned: true, ladder: DEMOLITION }),
   row('retakes', '0/3', 'Retakes', 'retakes', GAME_RETAKES, { earned: true }),
-  row('demo', '2/0', 'Demo', 'demo', GAME_DEMO, { respawns: true, free: true }),
+  row('demo', '2/0', 'Sandbox', 'demo', GAME_DEMO, { respawns: true, free: true }),
 ];
 const COMPETITIVE = MODES[1];
 // The rows by name, for the server's checks (`game.mode === MODE.demo`): the mode is one
