@@ -346,6 +346,12 @@ vec3 surface(uint mat, vec2 uv, vec2 fw, vec3 base, float seed, uint flags, floa
     if (!bar) dark = holes ? 0.6 : 0.2;
     return base * (bar ? 1.0 : holes ? 0.4 : 0.8);
   } else if (mat == 10u) { // WINDOW: dark pane, frame, two glints
+    if (v_col.a < 0.999) { // a pane to see through: a clear tint and a few short glints
+      vec2 q = fract(uv);
+      float s = q.x + q.y - 1.0;
+      bool glint = abs(q.x - q.y) < 0.4 && (abs(s) < 0.03 || abs(s - 0.09) < 0.012);
+      return glint ? vec3(0.8, 0.87, 0.92) : vec3(0.22, 0.3, 0.37);
+    }
     vec2 g = fract(uv * 2.0);
     float e = edge(g);
     if (e < 0.07) return base * 1.1;
