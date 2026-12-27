@@ -126,7 +126,7 @@ In practice, and in a room you made, server commands work without a password, ty
 
 ## Running a server
 
-`deno task start` serves the pages on TCP 27015 and the games on UDP 27015. In development it creates its own short-lived certificate, which browsers accept by its hash. The server has no game of its own: players make rooms (Play online, Create a room), up to 8 at once, each closing a couple of minutes after its last player leaves.
+`deno task start` serves the pages on TCP 27015 and the games on UDP 27015. In development it creates its own short-lived certificate, which browsers accept by its hash. The server has no game of its own: players make rooms (Play online, New room), up to 8 at once, each closing a couple of minutes after its last player leaves.
 
 It reads these environment variables:
 
