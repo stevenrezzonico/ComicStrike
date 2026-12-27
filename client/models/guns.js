@@ -15,14 +15,15 @@ export const GUN_ROOT = 0;
 export const GUN_MAG = 1;
 export const GUN_BOLT = 2;
 
-// Finishes (other colors print as polymer).
-const BLACK = finish([0.1, 0.1, 0.11], FINISH.METAL);
-const DARK = finish([0.18, 0.18, 0.19], FINISH.METAL); // gunmetal
+// Finishes (other colors print as polymer). The blacks are a comic's, dark blue-greys well over the ink: at 0.1-0.18 the
+// ink lines, the shade tone and the paint were one black, and a dark gun had no parts.
+const BLACK = finish([0.17, 0.18, 0.205], FINISH.METAL);
+const DARK = finish([0.275, 0.29, 0.325], FINISH.METAL); // gunmetal
 const STEEL = finish([0.55, 0.57, 0.6], FINISH.METAL);
 const SILVER = finish([0.72, 0.73, 0.75], FINISH.METAL);
 const WOOD = finish([0.5, 0.28, 0.13], FINISH.WOOD);
 const WOOD_DARK = finish([0.34, 0.19, 0.1], FINISH.WOOD);
-const POLY = [0.15, 0.15, 0.15]; // black polymer
+const POLY = [0.22, 0.225, 0.235]; // black polymer
 const OLIVE = [0.33, 0.37, 0.25]; // AWP / AUG green
 const SAND = [0.55, 0.49, 0.36];
 const BEVEL = 0.12; // edge rounding of boxes and outlines (in)
@@ -36,7 +37,7 @@ const LED_GLOW = [1, 0.22, 0.12], LED_CORE = [1, 0.86, 0.55];
 const PISTOL_SUPPORT = [-0.65, 1.35, -1.95];
 const PISTOL_GRASP = [1.35, 1.5];
 const LENS = finish([0.42, 0.6, 0.74], FINISH.METAL); // scope glass
-const CAN = finish([0.3, 0.31, 0.33], FINISH.METAL); // silencers: lighter than the black slides and receivers
+const CAN = finish([0.42, 0.44, 0.47], FINISH.METAL); // silencers: lighter than the black slides and receivers
 const STANAG = finish([0.36, 0.36, 0.37], FINISH.METAL); // aluminium AR magazines
 const STANAG_LIGHT = finish([0.55, 0.55, 0.54], FINISH.METAL);
 
