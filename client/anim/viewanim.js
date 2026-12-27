@@ -343,7 +343,14 @@ export class ViewAnimator {
       const out = r < 0.45 ? ramp(r, 0.2, 0.42) : 1 - ramp(r, 0.48, 0.64);
       const dist = pts.magDir && pts.magDir[2] > 0 ? 9 : 16;
       if (pts.mag) magOff = dist * out * out;
-      gz += 0.6 * bump(r, 0.62, 0.64, 0.64, 0.72); // seating it
+      // The gun's weight in the one hand: pulled down with the magazine, sagging while the other hand is away, knocked
+      // up as the new one seats.
+      if (pts.mag && !this.dual) {
+        const pull = bump(r, 0.19, 0.23, 0.25, 0.36), seat = bump(r, 0.61, 0.64, 0.65, 0.74), sag = bump(r, 0.26, 0.42, 0.5, 0.62);
+        gz += 0.1 * seat - 0.9 * pull - 0.7 * sag;
+        pitch += 5 * pull + 3 * sag - seat;
+        roll -= 5 * pull - 6 * sag;
+      }
       if (this.dual) gz -= 5 * tilt;
       else if (pts.mag) {
         const [mx, my, mz] = pts.mag, [dx, dy, dz] = pts.magDir;
@@ -358,7 +365,9 @@ export class ViewAnimator {
       if (pts.bolt && !this.dual) { // bolt / slide release
         const [bx, by, bz] = pts.bolt;
         this.mixHand(L, bx, by, bz, pistol ? ROT.top : ROT.boltL, 0.6, bump(r, 0.68, 0.74, 0.82, 0.9));
-        boltOff += (pistol ? 1.1 : 1.6) * bump(r, 0.75, 0.78, 0.79, 0.83);
+        const rack = bump(r, 0.75, 0.78, 0.79, 0.83);
+        boltOff += (pistol ? 1.1 : 1.6) * rack;
+        gx -= 0.7 * rack; // the gun gives with it
       }
     }
 
@@ -394,11 +403,13 @@ export class ViewAnimator {
           gz += 1 * e;
         } else {
           const e = bump(t, 0, 0.15, 0.7, 1), dir = this.swingDir;
-          yaw += dir * (35 - 70 * ramp(t, 0.05, 0.75)) * e;
+          const across = 1 - 2 * ramp(t, 0.05, 0.75); // 1 -> -1
+          yaw += dir * 45 * across * e;
           roll += dir * 35 * e;
-          pitch += 25 * e;
+          pitch += 17 * e;
           gx += 3 * e;
-          gy += 4 * e;
+          gy += (1 + 3 * dir * across) * e; // the hand sweeps with the blade
+          gz -= 2.2 * e;
         }
       }
     }
