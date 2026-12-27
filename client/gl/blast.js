@@ -46,6 +46,7 @@ const SHOT_GROW = 1.8;
 const DRAWS = MAX_BLASTS * (LAYERS.length + MAX_PUFFS) + MAX_SHOTS;
 const SMOKE = [0.94, 0.93, 0.89];
 const SMOKE_LIGHT = 1.35; // smoke is lit at least this much (the map's full light is about 1.1)
+const SEE_PAST = 0.24;
 const PUFF_SIDES = 40; // corners of a puff's outline
 
 // A seeded random stream in [0, 1) (Park-Miller): the same shapes every load.
@@ -264,8 +265,12 @@ export class Blasts extends EffectDraws {
           P[2] = y + this.dir[o + 1] * spread;
           P[3] = z + R * (0.5 + 0.55 * c) * (1 - Math.exp(-u * 0.9));
         }
+        // One that rolls up to the eye stays small enough to see past (SEE_PAST of its distance).
+        const ex = v[0] * P[1] + v[4] * P[2] + v[8] * P[3] + v[12], ey = v[1] * P[1] + v[5] * P[2] + v[9] * P[3] + v[13];
+        const ez = v[2] * P[1] + v[6] * P[2] + v[10] * P[3] + v[14];
+        P[0] = Math.min(P[0], SEE_PAST * Math.sqrt(ex * ex + ey * ey + ez * ez));
         if (P[0] < R * 0.07) continue; // (smaller, only its ink is left: a black speck)
-        const over = P[3] + P[0] * 0.8 - top;
+        const over = P[3] + P[0] - top;
         if (over > 0) {
           P[1] += this.dir[o] * over * 0.6;
           P[2] += this.dir[o + 1] * over * 0.6;
