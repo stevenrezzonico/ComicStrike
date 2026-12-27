@@ -337,6 +337,7 @@ const selfTargets = {
     const w = WEAPONS[weapon];
     applyDamage(player, damage, w, w.grenade === 'fire' ? HITGROUP_LEGS : HITGROUP_CHEST);
     hurtDir.add(x, y, performance.now() / 1000);
+    sounds.hurt(x, y);
     if (player.health <= 0) offlineRespawn();
   },
   blast: (x, y, z, damage, radius) => sandboxBlastBreakables(x, y, z, damage, radius),
@@ -1051,7 +1052,10 @@ function applySnapshot() {
   if (own.flags & OWN_IMMUNE && !net.playback) hud.flash('Spawn protection', 250, performance.now()); // until we shoot
   if (own.flags & OWN_HURT && own.hurtSerial !== hurtSerial) { // a hit from somewhere: an arc toward it
     hurtSerial = own.hurtSerial;
-    if (!net.playback) hurtDir.add(own.hurtFrom[0], own.hurtFrom[1], performance.now() / 1000);
+    if (!net.playback) {
+      hurtDir.add(own.hurtFrom[0], own.hurtFrom[1], performance.now() / 1000);
+      sounds.hurt(own.hurtFrom[0], own.hurtFrom[1]);
+    }
   }
 
   if (net.playback) { // a demo: we watch, the recorder is a row of their own (client/demo.js)
@@ -1287,8 +1291,12 @@ function applyEvents() {
     addKill(ev.killer[k], ev.victim[k], ev.weapon[k], ev.killFlags[k], ev.killAssist[k]);
     if (ev.killer[k] === ev.victim[k] && WEAPONS[ev.weapon[k]]?.c4) bombVictim(ev.victim[k], id);
     else killBody(ev.killer[k], ev.victim[k], (ev.killFlags[k] & KILL_HEADSHOT) !== 0, id);
-    if (ev.killer[k] === selfId && (ev.killFlags[k] & KILL_HEADSHOT)) sounds.hit(true);
-    if (ev.killer[k] === selfId && ev.victim[k] !== selfId) words.kill((ev.killFlags[k] & KILL_HEADSHOT) !== 0);
+    if (ev.killer[k] === selfId && ev.victim[k] !== selfId) {
+      const headshot = (ev.killFlags[k] & KILL_HEADSHOT) !== 0;
+      if (headshot) sounds.hit(true);
+      else sounds.kill();
+      words.kill(headshot);
+    }
   }
 }
 

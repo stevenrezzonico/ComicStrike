@@ -47,6 +47,7 @@ const ROOM_FAR = 0.35; // more of it far away
 const DULL_HZ = 350, DULL_WALL = 12, DULL_BEHIND = 6, DULL_FAR = 12; // (the far share: at 2000 units half of it)
 const UNDER_CUTOFF = 600; // Hz: the bus's low-pass with the head under water (HL's waterroom_type)
 const MUSIC_LEVEL = 0.6; // the jingles at snd_musicvolume 1: their chords stay under the compressor's knee
+const HURT_GAP = 0.2; // s between two hurt sounds
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
 // The comic jingles (client/jingles.js says when): short synthesized stingers, each under 2 s,
@@ -108,6 +109,7 @@ export class Sounds {
     this.bus = null; // low-pass before the master: flashbangs muffle the world
     this.open = 20000; // the bus's cutoff at rest: UNDER_CUTOFF with the head under water
     this.horn = null; // a sine with a few soft overtones (a PeriodicWave), for the big low voices
+    this.lastHurt = -1; // when the last hurt() played (the context's clock)
     this.room = null; // the room echo (a convolver), fed by every voice
     this.stepVolume = 1; // footsteps, ours and others' (snd_footstep_volume)
     this.volume = 1;
@@ -461,6 +463,27 @@ export class Sounds {
       this.burst(v.out, v.t, 80, 600, 0.75, 0.1, 0, 0.012);
       this.tone(v.out, v.t, 180, 90, 0.55, 0.12, 0, 'sine', 0.01);
     }
+  }
+
+  // We killed someone (a headshot's is the "ding"): two soft round notes, a fifth up, clear
+  // of the hit's thup.
+  kill() {
+    const v = this.voice(null, 0, 0, 0.24);
+    if (!v) return;
+    this.tone(v.out, v.t, 392, 392, 0.3, 0.16, 0.05, 'sine', 0.012);
+    this.tone(v.out, v.t, 587, 587, 0.34, 0.26, 0.14, 'sine', 0.012);
+  }
+
+  // We were hurt from (x, y): a low padded "oomph" from that side, as loud from any distance;
+  // at most one every HURT_GAP (a fire hurts all the time).
+  hurt(x, y) {
+    if (!this.ready || this.ctx.currentTime - this.lastHurt < HURT_GAP) return;
+    this.lastHurt = this.ctx.currentTime;
+    const dx = x - this.lx, dy = y - this.ly, d = Math.hypot(dx, dy);
+    const v = d < 1 ? this.voice(null, 0, 0, 0.5) : this.voice(this.lx + dx / d * 60, this.ly + dy / d * 60, this.lz, 0.55, 6000, 6000, true);
+    if (!v) return;
+    this.tone(v.out, v.t, 210, 95, 0.75, 0.16, 0, this.horn, 0.012);
+    this.burst(v.out, v.t, 60, 420, 0.5, 0.12, 0, 0.015);
   }
 
   // A bullet striking the world near us.
