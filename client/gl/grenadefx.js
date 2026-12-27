@@ -29,15 +29,16 @@ const SPHERE = [[0, -1], [0.7, -0.7], [1, 0], [0.7, 0.7], [0, 1]];
 const SMOKE_LIGHT = 1.6;
 const SMOKE_COLOR = [0.86, 0.86, 0.84];
 
-// The shading is the shader's (FINISH.SMOKE in SKINNED_FS).
-// `round`: a puff of a fire's column, a lumpy ball with no squash or flat underside.
+// The shading is the shader's (FINISH.SMOKE and PUFF in SKINNED_FS).
+// `round`: a puff of a fire's column, a heap of balls with no squash or flat underside.
 export function buildSmokeCloud(color, seed, round = false) {
   const lobes = smokeLobes(seed), d = new Float64Array(4), sides = round ? 32 : 71, bands = 14;
   const at = (turn, e) => {
     d[0] = Math.cos(e) * Math.cos(turn);
     d[1] = Math.cos(e) * Math.sin(turn);
     d[2] = Math.sin(e);
-    reachAlong(lobes, d);
+    if (round) d[3] = ballsAlong(seed, d);
+    else reachAlong(lobes, d);
     return [d[0] * d[3], d[1] * d[3], d[2] * d[3] * (round ? 0.85 : SMOKE_SQUASH)];
   };
   // Upright strips of corners from the edge of the flat underside to the top: none are spent
@@ -54,13 +55,26 @@ export function buildSmokeCloud(color, seed, round = false) {
     if (!round) strip[0][2] = SMOKE_FLOOR;
     return strip;
   });
-  const b = new MeshBuilder().color(finish(color, FINISH.SMOKE)).smooth(180).open();
+  const b = new MeshBuilder().color(finish(color, round ? FINISH.PUFF : FINISH.SMOKE)).smooth(round ? 40 : 180).open();
   for (let k = 0; k < sides; k++) {
     const s = strips[k], t = strips[(k + 1) % sides];
     if (!round) b.tri([0, 0, SMOKE_FLOOR], t[0], s[0]);
     for (let i = 0; i < bands; i++) b.quad(s[i], t[i], t[i + 1], s[i + 1]); // (a pole's empty halves are left out)
   }
   return b.close().build();
+}
+
+// How far a puff reaches along the unit direction d: over the balls it is a heap of.
+const BALLS = 11;
+function ballsAlong(seed, d) {
+  let far = 0;
+  for (let i = 0; i < BALLS; i++) {
+    const z = 1 - 2 * (i + 0.5) / BALLS, a = i * 2.39996 + seed, h = Math.sqrt(1 - z * z);
+    const c = 0.62 + 0.12 * hash(seed * 3.7 + i), r = 0.42 + 0.14 * hash(seed * 5.3 + i * 1.9);
+    const along = c * (h * Math.cos(a) * d[0] + h * Math.sin(a) * d[1] + z * d[2]), k = r * r - c * c + along * along;
+    if (k > 0) far = Math.max(far, along + Math.sqrt(k));
+  }
+  return Math.max(far, 0.75);
 }
 
 // Fire: one blazing mass per patch, after the concept: a pool of flame lying on the floor
@@ -90,8 +104,8 @@ const POOL = [[0.84, 0.3, 0.05], [0.92, 0.78, 0.32]]; // the pool's rim, its mid
 const POOL_SHAPES = 2;
 const EMBERS = 10;
 const SMOKE_COLUMN = 8;
-const COLUMN_SMOKE = [0.52, 0.5, 0.5];
-const COLUMN_LIGHT = 1.0; // the column is lit at least this much (darker it printed as black rock)
+const COLUMN_SMOKE = [0.62, 0.6, 0.59];
+const COLUMN_LIGHT = 1.6; // the column is lit at least this much (darker it printed as black rock)
 const CRACKLE_EVERY = 1.3; // s between CRACKLE! words (onCrackle)
 const PER_EFFECT = BASE_FLAMES + TALL_FLAMES + 1 + EMBERS + SMOKE_COLUMN;
 const DRAWS = MAX_GRENADES + MAX_EFFECTS * PER_EFFECT;
@@ -413,7 +427,7 @@ export class GrenadeFx extends EffectDraws {
     for (let i = 0; i < SMOKE_COLUMN; i++) {
       const rise = (age * 0.3 + i / SMOKE_COLUMN) % 1;
       if (rise > age * 0.3) continue;
-      const s = (16 + 44 * rise) * (0.8 + 0.4 * hash(id * 2.3 + i)) *
+      const s = (30 + 34 * rise) * (0.8 + 0.4 * hash(id * 2.3 + i)) *
         Math.sin(Math.min(1, rise / 0.15) * Math.PI / 2) *
         (1 - Math.max(0, (rise - 0.75) / 0.25)) * out * Math.min(1, R / 60);
       if (s < 2) continue;

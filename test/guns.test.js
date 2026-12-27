@@ -147,6 +147,19 @@ Deno.test('smoke: a cloud is one closed lumpy mesh, flat underneath, different p
   assert.ok(new Set(tops.map((t) => t.toFixed(3))).size === 3, 'the seeds differ');
 });
 
+Deno.test('smoke: a puff of the column over a fire is one closed small heap of balls', () => {
+  for (const seed of [4, 5]) {
+    const puff = buildSmokeCloud([0.6, 0.6, 0.6], seed, true), p = puff.positions;
+    closed(puff, `puff ${seed}`);
+    assert.equal(new Uint8Array(puff.data)[19], FINISH.PUFF);
+    assert.ok(puff.tris <= 1000, `puff ${seed}: ${puff.tris} triangles`);
+    for (let i = 0; i < p.length; i += 3) {
+      const r = Math.hypot(p[i], p[i + 1], p[i + 2] / 0.85);
+      assert.ok(r > 0.74 && r < 1.3, `puff ${seed}: a corner ${r} out`);
+    }
+  }
+});
+
 Deno.test('guns: magazines and bolts are separate bones; sizes follow the real guns', () => {
   const bones = (name) => {
     const m = buildGun(name).mesh, u8 = new Uint8Array(m.data), s = new Set();

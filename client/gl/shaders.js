@@ -801,7 +801,7 @@ uniform float u_lightFull; // lifted light that prints fully lit (per map, Rende
 uniform uint u_flags;      // G_ flags for every pixel of the draw (G_VIEW: first person)
 const float MODEL_FLOOR = 0.55; // models print at least this lit
 const uint FIN_METAL = 2u, FIN_POLYMER = 3u, FIN_WOOD = 4u, FIN_PATTERN = 5u;
-const uint FIN_CAMO = 6u, FIN_STRIPES = 7u, FIN_HEX = 8u, FIN_FADE = 9u, FIN_SMOKE = 10u;
+const uint FIN_CAMO = 6u, FIN_STRIPES = 7u, FIN_HEX = 8u, FIN_FADE = 9u, FIN_SMOKE = 10u, FIN_PUFF = 11u;
 ${NOISE}
 ${GBUFFER}
 // Hex grid (q in cells): the distance from the cell's middle (0.5 at its edge) and a hash
@@ -875,14 +875,20 @@ void main() {
   if (v_fin >= FIN_SMOKE) {
     // Smoke: rows of round puffs, the lower in front, each lit but for its underside, in flat
     // tones; no rim or shine. To the ink pass one normal all over: no lines across a cloud.
-    float turn = atan(v_obj.y, v_obj.x), e = atan(v_obj.z * 1.6667, length(v_obj.xy));
-    vec2 p = puffAt(turn, e, 20.0, 0.1, -0.42);
-    bool foot = inPuff(p); // the lowest row, all in shade
-    if (!foot) p = puffAt(turn, e, 16.0, 0.55, -0.05);
-    if (!inPuff(p)) p = puffAt(turn, e, 14.0, 0.3, 0.35);
-    if (!inPuff(p)) p = puffAt(turn, e, 8.0, 0.8, 0.8);
-    float under = length(p - vec2(0.0, 0.42)); // from the middle of its lit part
-    float tone = foot ? (under < 1.0 ? 0.78 : 0.66) : under < 0.85 ? 1.0 : under < 1.3 ? 0.82 : 0.68;
+    float tone;
+    if (v_fin == FIN_PUFF) { // a small ball of smoke: its own lumps, by the light
+      float up = dot(n, u_lightDir);
+      tone = up > 0.2 ? 1.0 : up > -0.35 ? 0.8 : 0.66;
+    } else {
+      float turn = atan(v_obj.y, v_obj.x), e = atan(v_obj.z * 1.6667, length(v_obj.xy));
+      vec2 p = puffAt(turn, e, 20.0, 0.1, -0.42);
+      bool foot = inPuff(p); // the lowest row, all in shade
+      if (!foot) p = puffAt(turn, e, 16.0, 0.55, -0.05);
+      if (!inPuff(p)) p = puffAt(turn, e, 14.0, 0.3, 0.35);
+      if (!inPuff(p)) p = puffAt(turn, e, 8.0, 0.8, 0.8);
+      float under = length(p - vec2(0.0, 0.42)); // from the middle of its lit part
+      tone = foot ? (under < 1.0 ? 0.78 : 0.66) : under < 0.85 ? 1.0 : under < 1.3 ? 0.82 : 0.68;
+    }
     float shown = clamp(max(lum / u_lightFull, MODEL_FLOOR), 0.0, 1.0);
     tone = mix(tone, 1.0, smoothstep(1.2, 3.0, length(fwidth(v_pos))));
     gbuffer(albedo, shown * tone, vec3(0.0, 0.0, 1.0), v_id, v_w, G_MOVING | u_flags);
