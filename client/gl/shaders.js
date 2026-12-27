@@ -608,6 +608,13 @@ layout(location = 0) out vec4 o_color;
 void main() {
   float r = length(v_uvs.xy);
   float a = atan(v_uvs.y, v_uvs.x);
+  if (v_uvs.z >= 1.0) { // a scorch mark (Decals.add): a ragged round burn, darker in the middle
+    float s = v_uvs.z * 40.0;
+    float edge = 0.74 + 0.07 * sin(a * 3.0 + s) + 0.06 * sin(a * 7.0 - s * 1.7) + 0.09 * abs(sin(a * 11.0 + s * 0.6));
+    if (r > edge) discard;
+    o_color = vec4(r > edge * 0.68 ? vec3(0.38, 0.29, 0.2) : vec3(0.22, 0.17, 0.13), 1.0);
+    return;
+  }
   float spike = pow(abs(sin(a * 3.0 + v_uvs.z * 40.0)), 6.0);
   if (r > 0.38 + 0.55 * spike) discard;
   o_color = vec4(0.09, 0.075, 0.06, 1.0);

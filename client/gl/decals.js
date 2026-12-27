@@ -7,6 +7,7 @@ import { CLIP_ALL } from './mat4.js';
 
 const FLOATS_PER_VERT = 6; // pos xyz, uv, seed
 const FLOATS_PER_DECAL = FLOATS_PER_VERT * 4;
+const SCORCH = 8; // units: a bigger mark is a burn on the ground, not a bullet's star
 
 export class Decals {
   constructor(gl, capacity = 512) {
@@ -60,6 +61,7 @@ export class Decals {
     const ca = Math.cos(a) * size, sa = Math.sin(a) * size;
     const ux = tx * ca + bx * sa, uy = ty * ca + by * sa, uz = tz * ca + bz * sa;
     const vx = bx * ca - tx * sa, vy = by * ca - ty * sa, vz = bz * ca - tz * sa;
+    const kind = size > SCORCH ? seed + 1 : seed; // (DECAL_FS: 1 and over is a scorch)
     // Lift off the surface slightly to avoid z-fighting.
     const cx = px + nx * 0.1, cy = py + ny * 0.1, cz = pz + nz * 0.1;
 
@@ -75,7 +77,7 @@ export class Decals {
       d[o++] = cz + uz * su + vz * sv;
       d[o++] = su;
       d[o++] = sv;
-      d[o++] = seed;
+      d[o++] = kind;
     }
     const gl = this.gl;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
