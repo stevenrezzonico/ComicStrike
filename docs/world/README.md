@@ -149,3 +149,25 @@ like the constant outputs above, it says the world pass is held by its texels' w
 made frames cheaper is drawing fewer texels twice and inking fewer: CLAUDE.md, Same picture,
 cheaper. The pass timings mislead for such comparisons; the benchmark's whole-frame `gpu:` line
 at `r_drawrepeat 4` repeats within 0.1 ms.
+
+### Planes apart, clean floors, smooth shadow edges (2026-12-27)
+
+Judged on six views each of de_dust2, cs_office, de_nuke, de_inkwell, cs_italy and de_inferno.
+Not timed yet.
+
+- **Planes:** in full sun the light is capped, and in even shade it is flat, so a wall and the
+  one round the corner printed the same tone. `planeTone` (`client/mapmesh.js`) scales each
+  face's color once at load by the way it faces: floors and walls across y 1.06, walls across x
+  0.89, ceilings 0.86; see-through and fullbright faces 1. It is in the color, not the light, so
+  the players' sun shadows still match the floor's shade. A first version that only darkened
+  (0.97 / 0.87) made the maps muddy.
+- **Weathering blotches on floors, removed:** beside the sun's shadows they read as shadows of
+  nothing, on every outdoor map.
+- **Shadow edges:** `crispLight` takes its half-way contour from a wider filter (four taps half
+  a texel off, a quadratic spline), so a slanted shadow no longer goes round every 16-unit step.
+  The four fetches come after the test that the texels differ by over 0.2 (it was 0.1: most of
+  a lamp's glow was cut into rings; a hard patch is still left right beside some lamps).
+- **Classes drawn as another** (`redrawn` in `client/texcolors.js`; what bullets go through does
+  not change): opaque railing walls (cs_office's garage) as concrete, `panelwood` as wood,
+  `fifties_cmp3c` (de_inferno's silo) as metal.
+- **Carpets** have no hem round every tile (thick black bars on cs_office's floors).
