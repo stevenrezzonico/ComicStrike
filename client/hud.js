@@ -39,7 +39,8 @@ export class Hud {
     this.elProgressBar = this.elProgress.firstElementChild;
     this.elProgressLabel = this.elProgress.lastElementChild;
     this.elUseHint = $('usehint');
-    this.shown = { money: '', round: '', banner: '', bomb: '', progress: '', hint: '' };
+    this.roundParts = null; // the round bar's three pieces: the CTs' pips, the text, the Ts' pips
+    this.shown = { money: '', round: '', pipsCT: '', pipsT: '', banner: '', bomb: '', progress: '', hint: '' };
     this.scoreShown = false; // the scoreboard (Tab), and when its rows were last built
     this.scoreAt = -Infinity;
     // What the round bar and banner were built from: rebuilt only when one changes.
@@ -61,6 +62,20 @@ export class Hud {
     el.textContent = text;
   }
 
+  // The round bar's text, and the teams' pips either side of it in their colors.
+  roundBar(text, ct = '', t = '') {
+    if (!this.roundParts) { // (made with the first text: an empty bar is hidden)
+      this.roundParts = ['ct', '', 't'].map((cls) => {
+        const el = this.elRound.appendChild(document.createElement('span'));
+        el.className = cls;
+        return el;
+      });
+    }
+    this.set(this.roundParts[0], 'pipsCT', ct);
+    this.set(this.roundParts[1], 'round', text);
+    this.set(this.roundParts[2], 'pipsT', t);
+  }
+
   // A banner message for `ms` (unless the round's own banner is showing).
   flash(text, ms, now) {
     this.notice = text;
@@ -78,7 +93,7 @@ export class Hud {
       this.set(this.elMoney, 'money', `$${money}`);
     }
     if (!rs) {
-      this.set(this.elRound, 'round', 'OFFLINE');
+      this.roundBar('OFFLINE');
       this.set(this.elBanner, 'banner', '');
       return;
     }
@@ -113,10 +128,12 @@ export class Hud {
     const dm = (rs.mode & GAME_DM) !== 0, armsRace = (rs.mode & GAME_ARMSRACE) !== 0;
     const lead = leader && leader.score > 0 && !leader.tied ? `   lead: ${leader.self ? 'you' : leader.name} ` +
       (armsRace ? `level ${Math.min(leader.score + 1, ARMS_RACE.length)}` : leader.score) : '';
-    this.set(this.elRound, 'round', rs.mode & GAME_DEMO ? `DEMO   ${mid}`
+    const teams = alive && !(rs.mode & GAME_DEMO) && !dm && !armsRace;
+    this.roundBar(rs.mode & GAME_DEMO ? `DEMO   ${mid}`
       : dm ? `DEATHMATCH   ${mid}${lead}` : armsRace ? `ARMS RACE   ${mid}   ${progress}${lead}`
-      : `${rs.mode & GAME_RETAKES ? 'RETAKES   ' : ''}${alive ? `${pips(alive[0], alive[1])}  ` : ''}CT ${rs.scoreCT}   ${mid}   ` +
-        `${rs.scoreT} T${alive ? `  ${pips(alive[2], alive[3])}` : ''}${rs.mode & GAME_DEMOLITION ? `   ${progress}` : ''}`);
+      : `${rs.mode & GAME_RETAKES ? 'RETAKES   ' : ''}CT ${rs.scoreCT}   ${mid}   ` +
+        `${rs.scoreT} T${rs.mode & GAME_DEMOLITION ? `   ${progress}` : ''}`,
+    teams ? `${pips(alive[0], alive[1])}  ` : '', teams ? `  ${pips(alive[2], alive[3])}` : '');
     let banner = '';
     if (rs.phase === PHASE_OVER && reasonOf(rs.info) === END_MATCH) {
       banner = !leader || leader.tied ? 'Match over: a draw'
