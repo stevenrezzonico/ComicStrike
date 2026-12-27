@@ -99,6 +99,11 @@ Deno.test('player models: the trousers and the sleeves are painted in zones on t
         for (const k of n.keys) assert.ok(k === z || idOf(k) !== idOf(z), `${team} look ${variant} mesh ${level}: the colors ${z} and ${k} share an ink id`);
       }
     }
+    // (the CT's parts lie close in color: no two of them share an id, with the helmet or the cap)
+    if (team === 'CT') for (const helmet of [false, true]) {
+      const { keys } = counts(buildPlayer(team, helmet, LOD_NEAR, variant));
+      assert.equal(new Set(keys.map(idOf)).size, keys.length, `CT look ${variant}: every part its own ink id`);
+    }
     const far = counts(buildPlayer(team, false, LOD_FAR, variant));
     for (const c of [...ZONE_STEPS.pants.map((d) => step(pants, d)), ...ZONE_STEPS.jacket.map((d) => step(jacket, d))]) assert.equal(far(c), 0, `${team}: no zones on the far mesh`);
   }

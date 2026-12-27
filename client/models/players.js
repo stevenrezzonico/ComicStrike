@@ -37,18 +37,20 @@ const T_LOOK = {
   vest: [0.24, 0.23, 0.15], pants: [0.6, 0.52, 0.37], gloves: [0.16, 0.13, 0.11], boots: [0.25, 0.18, 0.12],
   belt: [0.2, 0.16, 0.12], patch: [0.72, 0.16, 0.1], toggle: [0.5, 0.36, 0.2],
 };
-// The CT, a police tactical unit's kit (real-world gear, no unit's insignia): a navy combat
-// shirt (its body a darker knit than the sleeves) and trousers, a dark plate carrier (rigid
+// The CT, a police tactical unit's kit (real-world gear, no unit's insignia): a blue combat
+// shirt (its body a darker knit than the sleeves) and trousers, a grey plate carrier (rigid
 // plates front and back, a cummerbund, shoulder straps, magazine pouches, a radio), a belt with
-// pouches and a drop-leg holster, knee and elbow pads, a black balaclava, goggles and a
+// pouches and a drop-leg holster, knee and elbow pads, a navy balaclava, black goggles and a
 // headset; a high-cut helmet over them only with ANIM_HELMET, else a watch cap.
 // (client/models/arms.js takes jacket and gloves for the first-person sleeves.)
-// (the vest's red is a 255th over 0.13: at 0.13 its ink id was the sleeves', and the print drew no line between them)
+// Told apart by hue and value: a blue uniform, a grey kit, dark gloves, boots and holster, the black
+// guns darkest (all near black, he was one dark mass and no shade showed on him). The odd third decimals
+// keep every part's ink id apart: two parts that share one have no line between them.
 const CT_LOOK = {
-  head: BLACK, jacket: [0.23, 0.27, 0.36], shirt: [0.23, 0.27, 0.36], pants: [0.24, 0.28, 0.37],
-  gloves: BLACK, boots: BLACK, belt: [0.15, 0.15, 0.16], vest: [0.1335, 0.14, 0.17], pads: [0.14, 0.15, 0.17],
-  helmet: [0.2, 0.23, 0.22], cap: [0.15, 0.15, 0.17], torso: [0.19, 0.22, 0.3], pouch: [0.19, 0.2, 0.24],
-  holster: [0.1, 0.1, 0.11], cups: [0.17, 0.19, 0.16], rail: [0.11, 0.11, 0.12],
+  head: [0.204, 0.216, 0.275], jacket: [0.267, 0.341, 0.471], shirt: [0.267, 0.341, 0.471], pants: [0.24, 0.3, 0.424],
+  gloves: [0.161, 0.184, 0.18], boots: [0.161, 0.161, 0.2], belt: [0.157, 0.153, 0.165], vest: [0.286, 0.31, 0.337],
+  pads: [0.275, 0.286, 0.333], helmet: [0.255, 0.302, 0.31], cap: [0.157, 0.145, 0.145], torso: [0.192, 0.243, 0.353],
+  pouch: [0.361, 0.384, 0.404], holster: [0.122, 0.137, 0.137], cups: [0.165, 0.196, 0.165], rail: [0.118, 0.102, 0.137],
   lens: finish([0.42, 0.6, 0.74], FINISH.METAL), mags: finish([0.24, 0.24, 0.26], FINISH.METAL),
 };
 // Hostage: a civilian in a light blue shirt and grey trousers, bare-headed.
@@ -63,14 +65,14 @@ export const LOOKS = { T: T_LOOK, CT: CT_LOOK, H: H_LOOK };
 // at any distance and on every mesh level: the T in a brown jacket over olive trousers, or a
 // sand jacket over dark brown ones, each with his own skin (the eye slit, the fingers); the CT
 // with his carrier, pouches, pads and helmet in ranger green, or with coyote gloves and boots
-// and a lighter shirt. The T's red wrap and the CT's navy stay: a team reads by them.
+// and a lighter shirt. The T's red wrap and the CT's blue stay: a team reads by them.
 // variantOf(id) gives a player's by his slot (client-side: nothing is sent); the first-person
 // arms take the same look (client/models/arms.js).
 const VARIANTS = {
   T: [null, { jacket: [0.37, 0.28, 0.2], shirt: [0.37, 0.28, 0.2], pants: [0.38, 0.4, 0.29], skin: [0.62, 0.45, 0.33] },
     { jacket: [0.56, 0.49, 0.36], shirt: [0.56, 0.49, 0.36], pants: [0.34, 0.28, 0.23], skin: [0.45, 0.31, 0.23] }],
-  CT: [null, { vest: [0.2, 0.235, 0.17], pads: [0.2, 0.225, 0.17], pouch: [0.25, 0.28, 0.2], helmet: [0.25, 0.28, 0.21], cups: [0.22, 0.25, 0.19] },
-    { gloves: [0.44, 0.37, 0.275], boots: [0.36, 0.29, 0.21], jacket: [0.28, 0.32, 0.404], shirt: [0.28, 0.32, 0.404] }],
+  CT: [null, { vest: [0.267, 0.286, 0.263], pads: [0.243, 0.263, 0.216], pouch: [0.322, 0.38, 0.302], helmet: [0.255, 0.286, 0.251], cups: [0.216, 0.251, 0.227] },
+    { gloves: [0.447, 0.384, 0.29], boots: [0.361, 0.286, 0.224], jacket: [0.333, 0.439, 0.541], shirt: [0.333, 0.439, 0.541] }],
 };
 export const VARIANT_COUNT = 3;
 export const variantOf = (id) => id % VARIANT_COUNT;
