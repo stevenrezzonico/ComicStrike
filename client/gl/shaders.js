@@ -453,7 +453,9 @@ void main() {
     g |= G_SCREEN;
   }
   if ((flags & 256u) != 0u) g |= G_MOVING;
-  gbuffer(albedo, light, v_nrm, v_mat.w, v_w, g);
+  // (a map's water has a face up and one down in one place: with their own normals the ink drew
+  // a crease wherever the depth took one next to the other, patches of dark hatching)
+  gbuffer(albedo, light, mat == 11u ? abs(v_nrm) : v_nrm, v_mat.w, v_w, g);
 }`;
 
 // The opaque bulk of the world: WORLD_FS without a discard (see CUT).
