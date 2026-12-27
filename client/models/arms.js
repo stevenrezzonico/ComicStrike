@@ -1,7 +1,7 @@
 // First-person arms on the view arm rig (client/anim/skeleton.js ARMS_SKELETON), built
 // in its bind pose: arms pointing forward, palms facing in. Sleeves and gloves in the
 // team's colors (client/models/players.js): the T's jacket sleeves and fingerless
-// gloves, the CT's navy sleeves and black gloves. Sleeves taper to a cuff at the wrist,
+// gloves, the CT's blue sleeves and grey gloves. Sleeves taper to a cuff at the wrist,
 // with seams and a few fold marks, and carry the glove's cuff, which bends with the wrist
 // (buildArms). Hands are their own meshes (buildHand), shaped around what they hold: the
 // back of the hand widening to the knuckles, four jointed fingers curled from the

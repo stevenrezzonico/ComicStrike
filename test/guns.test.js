@@ -4,7 +4,7 @@ import { WEAPONS } from '../shared/weapons.js';
 import { MeshBuilder, FINISH, MESH_STRIDE, finish } from '../client/gl/meshkit.js';
 import { buildFlash } from '../client/gl/gunmeshes.js';
 import { buildBurst, buildPuff, buildShot } from '../client/gl/blast.js';
-import { buildFlame, buildPool, buildSmokeCloud, FIN_PUFF, FIN_SMOKE } from '../client/gl/grenadefx.js';
+import { buildFlame, buildPool, buildSmokeCloud } from '../client/gl/grenadefx.js';
 
 // Closed (every directed edge matched by its reverse) and outward (positive volume).
 function closed(m, what) {
@@ -131,7 +131,7 @@ Deno.test('smoke: a cloud is one closed lumpy mesh, flat underneath, different p
   for (let seed = 1; seed <= 3; seed++) {
     const cloud = buildSmokeCloud([0.8, 0.8, 0.78], seed);
     closed(cloud, `cloud ${seed}`);
-    assert.equal(new Uint8Array(cloud.data)[19], FIN_SMOKE);
+    assert.equal(new Uint8Array(cloud.data)[19], FINISH.SMOKE);
     assert.ok(cloud.tris <= 2000, `cloud ${seed}: ${cloud.tris} triangles`);
     let lo = Infinity, hi = -Infinity, wide = 0, flat = 0;
     for (let i = 0; i < cloud.positions.length; i += 3) {
@@ -152,7 +152,7 @@ Deno.test('smoke: a puff of the column over a fire is one closed small heap of b
   for (const seed of [4, 5]) {
     const puff = buildSmokeCloud([0.6, 0.6, 0.6], seed, true), p = puff.positions;
     closed(puff, `puff ${seed}`);
-    assert.equal(new Uint8Array(puff.data)[19], FIN_PUFF);
+    assert.equal(new Uint8Array(puff.data)[19], FINISH.PUFF);
     assert.ok(puff.tris <= 1000, `puff ${seed}: ${puff.tris} triangles`);
     for (let i = 0; i < p.length; i += 3) {
       const r = Math.hypot(p[i], p[i + 1], p[i + 2] / 0.85);

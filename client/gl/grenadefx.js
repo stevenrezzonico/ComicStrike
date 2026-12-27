@@ -9,7 +9,7 @@
 // per frame.
 
 import { EffectDraws, SkinnedMesh, modelLight, eyeOf } from './skinned.js';
-import { MeshBuilder, finish } from './meshkit.js';
+import { MeshBuilder, FINISH, finish } from './meshkit.js';
 import { buildBurst, rng } from './blast.js';
 import {
   Grenades, fireRadius, FX_FLASH, FX_SMOKE, FX_FIRE, FX_FIZZLE, MAX_GRENADES, MAX_EFFECTS, FIRE_TIME,
@@ -29,9 +29,8 @@ const SPHERE = [[0, -1], [0.7, -0.7], [1, 0], [0.7, 0.7], [0, 1]];
 const SMOKE_LIGHT = 1.6;
 const SMOKE_COLOR = [0.86, 0.86, 0.84];
 
-// The shading is the shader's (SKINNED_FS, by these finishes, its own numbers).
+// The shading is the shader's (SKINNED_FS, by FINISH.SMOKE and PUFF).
 // `round`: a puff of a fire's column, a heap of balls with no squash or flat underside.
-export const FIN_SMOKE = 10, FIN_PUFF = 11;
 export function buildSmokeCloud(color, seed, round = false) {
   const lobes = smokeLobes(seed), d = new Float64Array(4), sides = round ? 32 : 71, bands = 14;
   const at = (turn, e) => {
@@ -56,7 +55,7 @@ export function buildSmokeCloud(color, seed, round = false) {
     if (!round) strip[0][2] = SMOKE_FLOOR;
     return strip;
   });
-  const b = new MeshBuilder().color(finish(color, round ? FIN_PUFF : FIN_SMOKE)).smooth(round ? 40 : 180).open();
+  const b = new MeshBuilder().color(finish(color, round ? FINISH.PUFF : FINISH.SMOKE)).smooth(round ? 40 : 180).open();
   for (let k = 0; k < sides; k++) {
     const s = strips[k], t = strips[(k + 1) % sides];
     if (!round) b.tri([0, 0, SMOKE_FLOOR], t[0], s[0]);
