@@ -238,7 +238,7 @@ export class Sounds {
       gain *= 1 + 0.03 * dull; // part of the loudness back: what the shelf takes is most of a voice
       if (!through && dist > 40 && this.occluded && this.occluded(x, y, z)) {
         dull += DULL_WALL;
-        gain *= 0.8;
+        gain *= 0.9;
       }
     }
     if (gain < 0.004) return null;
@@ -339,17 +339,17 @@ export class Sounds {
   // all game long, so it is quiet, dark and never quite the same twice: a heel and a toe
   // scuff (two low noise puffs 30-50 ms apart, each swelling in over ~20 ms; a sharp start
   // sounds like a hammer) and no repeated note, which is what tires the ear. Wood adds a
-  // faint hollow knock, metal a faint ring. `stepVolume` is the snd_footstep_volume cvar.
+  // hollow knock, metal a ring, sand and dirt a longer, softer brush. `stepVolume` is the snd_footstep_volume cvar.
   step(kind, x = null, y = 0, z = 0, volume = 1) {
     const v = this.voice(x, y, z, volume * this.stepVolume * 0.45, 220, STEP_RANGE);
     if (!v) return;
     const r = 0.85 + Math.random() * 0.3;
     if (kind === 'water' || kind === 'wade') return this.splash(v.out, v.t, kind === 'wade' ? 1 : 0.4, r);
-    const lp = (kind === 'soft' ? 300 : kind === 'wood' ? 420 : kind === 'metal' ? 520 : 380) * r;
-    this.burst(v.out, v.t, 60, lp, 0.5, 0.06, 0, 0.02);
-    this.burst(v.out, v.t, 90, lp * 1.25, 0.3, 0.05, 0.03 + Math.random() * 0.02, 0.018);
-    if (kind === 'wood') this.tone(v.out, v.t, 210 * r, 190 * r, 0.05, 0.07, 0, 'sine', 0.015);
-    if (kind === 'metal') this.tone(v.out, v.t, 480 * r, 470 * r, 0.03, 0.2, 0, 'sine', 0.015);
+    const soft = kind === 'soft', lp = (soft ? 550 : kind === 'wood' ? 340 : kind === 'metal' ? 520 : 400) * r;
+    this.burst(v.out, v.t, soft ? 200 : 60, lp, soft ? 0.2 : kind === 'wood' ? 0.38 : 0.5, soft ? 0.12 : 0.06, 0, soft ? 0.04 : 0.02);
+    this.burst(v.out, v.t, 90, lp * 1.25, soft ? 0.1 : 0.3, 0.05, 0.03 + Math.random() * 0.02, 0.018);
+    if (kind === 'wood') this.tone(v.out, v.t, 230 * r, 200 * r, 0.075, 0.09, 0, 'sine', 0.015);
+    if (kind === 'metal') this.tone(v.out, v.t, 620 * r, 610 * r, 0.04, 0.2, 0, 'sine', 0.015);
   }
 
   // A cartoon splash into `out`, `size` 0.4 (a step in shallow water: "splish") to 1
@@ -381,10 +381,10 @@ export class Sounds {
     }
   }
 
-  // Landing from a jump or fall; in water (`kind` 'water' / 'wade') a big splash over a
+  // Landing from a jump or fall at (x, y, z) (null: ours), heard as far as a step; in water (`kind` 'water' / 'wade') a big splash over a
   // low "whoomp" falling 160 -> 60 Hz.
-  land(volume = 1, kind = 'hard') {
-    const v = this.voice(null, 0, 0, volume * 0.5);
+  land(volume = 1, kind = 'hard', x = null, y = 0, z = 0) {
+    const v = this.voice(x, y, z, volume * (x === null ? 0.5 : 0.3 * this.stepVolume), 220, STEP_RANGE);
     if (!v) return;
     if (kind === 'water' || kind === 'wade') {
       this.splash(v.out, v.t, 1.4, 0.9 + Math.random() * 0.2);

@@ -30,3 +30,18 @@ Deno.test('sounds: a reload broken off clicks no more', () => {
   scape.others(rows, -1, 0.01);
   assert.equal(heard.length, 0);
 });
+
+Deno.test('sounds: a jump lands once, a stair does not', () => {
+  const { heard, rows, scape } = scene();
+  const run = (frames, ground) => {
+    rows[E_FLAGS] = ground ? 1 : 0;
+    for (let i = 0; i < frames; i++) scape.others(rows, -1, 0.01);
+  };
+  run(5, true);
+  run(6, false); // a step down
+  run(5, true);
+  assert.deepEqual(heard, []);
+  run(70, false); // a jump
+  run(5, true);
+  assert.deepEqual(heard, ['land hard']);
+});

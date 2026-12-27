@@ -10,7 +10,7 @@ import {
   WEV_THROW, WEV_COCK,
 } from '../shared/weapons.js';
 import {
-  PS_VEL, PS_FLAGS, PS_EVENTS, PS_LAND_SPEED, PS_WATERLEVEL, FL_ONGROUND, FL_DUCKING, EV_LAND, AIR_TICKS,
+  PS_VEL, PS_FLAGS, PS_EVENTS, PS_LAND_SPEED, PS_WATERLEVEL, FL_ONGROUND, FL_DUCKING, FL_ONLADDER, FL_NOCLIP, EV_LAND, AIR_TICKS,
 } from '../shared/pmove.js';
 import { IN_JUMP, IN_SPEED, TICK_RATE } from '../shared/constants.js';
 import {
@@ -29,6 +29,7 @@ const MG = new Set(['m249', 'negev']);
 const RELOAD_CLICKS = [['magout', 0.25], ['magin', 0.6], ['bolt', 0.76]]; // as the first-person animation
 const DEPLOY_GAP_MS = 150; // one draw click for a burst of switches (wheel cycling, round-start equips)
 const GASP_TICKS = 3 * TICK_RATE; // under longer than this, coming up draws a breath
+const LAND_AIR = 0.3; // s in the air before coming down is a landing (stairs lift the feet for less)
 const WATER_RANGE = 2500; // others going into or out of water farther off are not checked
 
 // The gunshot voice of weapon w.
@@ -66,6 +67,7 @@ export class SoundScape {
     this.shots = new Int16Array(MAX_PLAYERS).fill(-1); // last E_SHOTS seen per player
     this.anim = new Uint8Array(MAX_PLAYERS);
     this.stepDist = new Float32Array(MAX_PLAYERS);
+    this.air = new Float32Array(MAX_PLAYERS); // others: s in the air
     this.reloads = Array.from({ length: MAX_PLAYERS + 1 }, () => [null, null, null]); // the reload clicks to come, per player; ours last
     this.px = new Float32Array(MAX_PLAYERS).fill(NaN);
     this.py = new Float32Array(MAX_PLAYERS);
@@ -160,6 +162,7 @@ export class SoundScape {
         this.shots[id] = -1;
         this.px[id] = NaN;
         this.wet[id] = -1;
+        this.air[id] = 0;
         this.breakOff(id);
         continue;
       }
@@ -189,6 +192,15 @@ export class SoundScape {
             if (ex * ex + ey * ey + ez * ez <= STEP_RANGE * STEP_RANGE) s.step(this.surfaceKind(x, y, fz), x, y, fz); // the surface look-up is the cost
           }
         }
+      }
+      // A landing, as loud as the fall was long.
+      if (!(flags & (FL_ONGROUND | FL_ONLADDER | FL_NOCLIP))) this.air[id] += dt;
+      else {
+        if (this.air[id] > LAND_AIR && (flags & FL_ONGROUND)) {
+          const fz = z - feetOffset(flags), kind = this.surfaceKind(x, y, fz);
+          if (kind !== 'water' && kind !== 'wade') s.land(Math.min(1, this.air[id] + 0.2), kind, x, y, fz); // (going into water splashes, below)
+        }
+        this.air[id] = 0;
       }
       // Into or out of a liquid (at the feet): a splash, not on a teleport.
       const lx = x - s.lx, ly = y - s.ly;
