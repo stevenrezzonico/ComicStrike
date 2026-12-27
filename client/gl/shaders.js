@@ -240,14 +240,20 @@ vec3 crispLight(vec2 uv) {
   vec4 l = vec4(dot(c0, vec3(0.3, 0.59, 0.11)), dot(c1, vec3(0.3, 0.59, 0.11)),
     dot(c2, vec3(0.3, 0.59, 0.11)), dot(c3, vec3(0.3, 0.59, 0.11)));
   float lo = min(min(l.x, l.y), min(l.z, l.w)), hi = max(max(l.x, l.y), max(l.z, l.w));
-  if (hi - lo <= 0.1) return lin;
-  // The filtered light and its change a pixel, worked out from the texels (exact close up).
-  vec2 f = t - vec2(a);
-  float mid = mix(mix(l.x, l.y, f.x), mix(l.z, l.w, f.x), f.y);
-  float fl = abs(mix(l.y - l.x, l.w - l.z, f.y)) * px.x + abs(mix(l.z - l.x, l.w - l.y, f.x)) * px.y;
-  float k = smoothstep(0.1, 0.2, hi - lo) * smoothstep(0.05, 0.1, fl / m);
+  if (hi - lo <= 0.2) return lin; // (less is a lamp's glow, or nothing)
   vec3 dim = l.x == lo ? c0 : l.y == lo ? c1 : l.z == lo ? c2 : c3;
   vec3 lit = l.x == hi ? c0 : l.y == hi ? c1 : l.z == hi ? c2 : c3;
+  // The light and its change a pixel through a wider filter (four taps half a texel off: a
+  // quadratic spline), whose half-way contour runs smoothly along a slanted shadow where the
+  // plain filter's went round every step of its texels. (alpha: 0 in the gap round a face's block)
+  vec2 o = 0.5 / vec2(textureSize(u_lightmap, 0));
+  vec4 s0 = textureLod(u_lightmap, uv - o, 0.0), s1 = textureLod(u_lightmap, uv + vec2(o.x, -o.y), 0.0);
+  vec4 s2 = textureLod(u_lightmap, uv + vec2(-o.x, o.y), 0.0), s3 = textureLod(u_lightmap, uv + o, 0.0);
+  l = vec4(dot(s0.rgb, vec3(0.3, 0.59, 0.11)), dot(s1.rgb, vec3(0.3, 0.59, 0.11)),
+    dot(s2.rgb, vec3(0.3, 0.59, 0.11)), dot(s3.rgb, vec3(0.3, 0.59, 0.11))) / max(vec4(s0.a, s1.a, s2.a, s3.a), 0.01);
+  float mid = dot(l, vec4(0.25));
+  float fl = 0.5 * (abs(l.y - l.x + l.w - l.z) * px.x + abs(l.z - l.x + l.w - l.y) * px.y);
+  float k = smoothstep(0.2, 0.3, hi - lo) * smoothstep(0.05, 0.1, fl / m);
   float x = (mid - lo) / (hi - lo);
   float w = clamp(fl / (hi - lo), 0.01, 0.25);
   return mix(lin, mix(dim, lit, smoothstep(0.5 - w, 0.5 + w, x)), k);
