@@ -506,9 +506,9 @@ void main() {
 // clouds (their own id, so they get an ink outline) with a flat shaded underside: cumulus
 // drawn into a texture at load (cloudMap in client/gl/renderer.js), one fetch a pixel. In
 // front of them the map's sun as a comic one (a disc with a ring of spikes, its own id so it
-// is outlined) where its light_environment puts it, and
-// a far silhouette round the horizon by the map's kind (BACKDROPS in client/gl/renderer.js:
-// dunes, a city's skyline, mountains), printed like a hazy wall with its own outline.
+// is outlined) where its light_environment puts it, and a far silhouette round the horizon,
+// two rows deep, by the map's kind (BACKDROPS in client/gl/renderer.js: dunes, a city's
+// skyline, mountains), printed like a hazy wall with its own outline.
 export const SKY_FS = `#version 300 es
 precision highp float;
 precision highp int;
@@ -524,9 +524,10 @@ float hashB(float n) { return fract(sin(n * 127.1) * 43758.5453); }
 // The silhouette's top at azimuth a (radians), in degrees over the horizon.
 float backdropTop(float a, float kind) {
   if (kind < 1.5) return 1.4 + 1.3 * (0.5 + 0.5 * sin(a * 3.0 + 1.0)) + 0.4 - 0.4 * cos(a * 14.0 + 4.0);
-  if (kind < 2.5) { // blocks of towers, a few taller
-    float n = floor(a * 48.0 / (2.0 * PI)), h = hashB(n);
-    return 1.2 + 2.6 * h * h + (hashB(n + 91.0) > 0.86 ? 2.2 : 0.0);
+  if (kind < 2.5) { // blocks of towers, a few taller, some with a pitched roof or a mast
+    float x = a * 72.0 / (2.0 * PI), n = floor(x), h = hashB(mod(n, 72.0)), m = abs(x - n - 0.5);
+    float roof = h < 0.35 ? 1.6 * (0.5 - m) : h > 0.88 && m < 0.025 ? 1.3 : 0.0;
+    return 1.0 + 3.2 * h * h + roof;
   }
   return 1.0 + 3.6 * pow(abs(sin(a * 2.0 + 0.5)), 0.7) + 1.6 * pow(abs(sin(a * 5.0 + 1.3)), 0.9) +
     0.6 * abs(sin(a * 13.0 + 0.2));
@@ -535,9 +536,13 @@ float backdropTop(float a, float kind) {
 void main() {
   vec3 dir = normalize(v_dir);
   float elev = degrees(asin(clamp(dir.z, -1.0, 1.0))), az = atan(dir.y, dir.x);
-  if (u_backdrop.a > 0.5 && elev < backdropTop(az, u_backdrop.a)) {
-    gbuffer(u_backdrop.rgb, 0.78, vec3(0.0, 0.0, 1.0), 4u, DEPTH_FAR, 0u);
-    return;
+  if (u_backdrop.a > 0.5 && elev < 12.0) { // and a paler, taller row behind it
+    bool near = elev < backdropTop(az, u_backdrop.a);
+    if (near || elev < 0.6 + 1.4 * backdropTop(az + 2.0, u_backdrop.a)) {
+      gbuffer(near ? u_backdrop.rgb : mix(u_backdrop.rgb, vec3(0.86, 0.88, 0.87), 0.5), 0.82, vec3(0.0, 0.0, 1.0),
+        near ? 4u : 5u, DEPTH_FAR, 0u);
+      return;
+    }
   }
   // Clouds by azimuth and Mercator height: upright, whole at the horizon, none overhead (a
   // circle of the sky there is a line of the map). They drift round, a degree in 10 s.
