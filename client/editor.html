@@ -6,49 +6,55 @@
 <title>ComicStrike Map Editor</title>
 <link rel="icon" type="image/svg+xml" href="/client/favicon.svg">
 <style>
-  /* The map editor (client/editor/): the game's paper, ink and flat inks. */
+  /* The map editor (client/editor/): the menus' look (client/index.html): a yellow bar, white
+     panels, ink lines, yellow for what is picked, red for the one button that plays the map. */
   :root {
-    --paper: #f6eedb; --paper-hi: #fffaf0; --ink: #17130f; --yellow: #ffd23a; --red: #e2402a; --blue: #2f6fc4;
-    --sky: #9fd3ea; --muted: #6d665c;
-    --display: Impact, 'Haettenschweiler', 'Arial Narrow Bold', sans-serif;
-    --body: 'Comic Sans MS', 'Comic Neue', 'Chalkboard SE', sans-serif;
+    --ink: #17130f; --yellow: #ffd23a; --red: #e2402a; --blue: #2f6fc4; --line: rgba(23, 19, 15, 0.16); --muted: #5c5c5c;
+    --display: Impact, Haettenschweiler, 'Arial Narrow Bold', sans-serif;
+    --text: 'Trebuchet MS', system-ui, sans-serif;
+    color-scheme: light;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
-  body { display: grid; grid-template: auto 1fr / 210px 1fr 280px; background: var(--paper); color: var(--ink);
-    font: 13px/1.4 var(--body); overflow: hidden; }
-  header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px;
-    background: var(--yellow); border-bottom: 3px solid var(--ink); }
-  header .title { display: flex; align-items: center; gap: 8px; margin-right: 10px; font: 22px/1 var(--display);
-    letter-spacing: 1px; text-decoration: none; color: var(--ink); }
-  header .title img { width: 30px; height: 30px; }
-  header .sep { width: 2px; align-self: stretch; background: var(--ink); opacity: 0.3; margin: 0 4px; }
-  header label { display: flex; align-items: center; gap: 4px; font-weight: 700; }
-  button, select, input { font: inherit; color: var(--ink); }
-  button { padding: 4px 10px; background: var(--paper-hi); border: 2px solid var(--ink); box-shadow: 2px 2px 0 var(--ink);
-    cursor: pointer; font-weight: 700; }
-  button:hover { background: var(--paper); }
-  button:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--ink); }
-  button.go { background: var(--red); color: var(--paper-hi); }
-  button.active { background: var(--ink); color: var(--yellow); }
+  body { display: grid; grid-template: auto 1fr / 226px 1fr 290px; background: #fff; color: var(--ink);
+    font: 13px/1.4 var(--text); overflow: hidden; }
+  header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: stretch; min-height: 46px; padding-right: 14px;
+    background: var(--yellow); border-bottom: 4px solid var(--ink); }
+  header .title { display: flex; align-items: center; padding: 0 20px 0 14px; font: 24px/1 var(--display);
+    letter-spacing: 0.02em; text-decoration: none; color: #fff; -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; }
+  header .sep { width: 2px; margin: 12px 8px; background: var(--ink); opacity: 0.25; }
+  header label { display: flex; align-items: center; gap: 6px; padding: 0 8px; }
+  button, select, input { margin: 0; border-radius: 0; font: inherit; color: inherit; }
+  button { padding: 5px 10px 4px; background: #fff; border: 2px solid var(--ink); cursor: pointer; font: 15px/1.2 var(--display);
+    letter-spacing: 0.03em; }
+  button:hover:not(:disabled) { background: var(--yellow); }
+  button.active { background: var(--yellow); }
+  button.go { background: var(--red); color: #fff; }
+  button.go:hover:not(:disabled) { background: var(--ink); }
   button:disabled { opacity: 0.4; cursor: not-allowed; }
-  select, input { background: var(--paper-hi); border: 2px solid var(--ink); padding: 2px 4px; }
-  aside { overflow-y: auto; padding: 8px; border-right: 3px solid var(--ink); background: var(--paper); }
-  aside.right { border-right: 0; border-left: 3px solid var(--ink); }
-  h3 { margin: 10px 0 4px; font: 16px/1.1 var(--display); letter-spacing: 1px; text-transform: uppercase; }
+  :is(button, select, input, a):focus-visible { outline: 3px solid var(--blue); outline-offset: 1px; }
+  header button { padding: 0 10px; border: 0; background: none; font-size: 17px; }
+  header button:hover:not(:disabled) { background: rgba(23, 19, 15, 0.12); }
+  header button.go { margin: 6px 6px; padding: 0 18px; border: 2px solid var(--ink); }
+  select, input { background: #fff; border: 2px solid var(--ink); padding: 3px 5px; }
+  aside { overflow-y: auto; padding: 14px; border-right: 4px solid var(--ink); }
+  aside.right { border-right: 0; border-left: 4px solid var(--ink); }
+  h3 { margin: 22px 0 8px; padding-bottom: 4px; border-bottom: 2px solid var(--ink); font: 18px/1.1 var(--display); letter-spacing: 0.03em; }
   h3:first-child { margin-top: 0; }
-  .library { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
-  .library .card { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px; font-size: 11px;
-    font-weight: 700; line-height: 1.1; box-shadow: 1px 1px 0 var(--ink); cursor: grab; }
+  .library { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .library .card { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 7px 2px 6px; border: 0;
+    font: 12px/1.15 var(--text); letter-spacing: 0; cursor: grab; }
   .library .card svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round;
     stroke-linecap: round; }
-  .library .card.active svg { stroke: var(--yellow); }
-  .palette { display: grid; grid-template-columns: 1fr; gap: 3px; }
-  .palette button { display: flex; align-items: center; gap: 6px; padding: 2px 6px; text-align: left; font-weight: 400;
-    box-shadow: none; border-width: 1px; }
-  .palette .swatch { width: 18px; height: 14px; border: 1px solid var(--ink); flex: none; }
-  .slots { display: flex; gap: 3px; margin-bottom: 5px; }
-  .slots button { flex: 1; padding: 2px; font-size: 12px; }
+  .library .card:hover:not(.active) { background: rgba(23, 19, 15, 0.08); }
+  .library .card.active { font-weight: 700; }
+  .palette { display: grid; grid-template-columns: 1fr; }
+  .palette button { display: flex; align-items: center; gap: 8px; padding: 5px 4px; border: 0; border-bottom: 1px solid var(--line);
+    text-align: left; font: inherit; letter-spacing: 0; }
+  .palette .swatch { width: 22px; height: 16px; border: 1px solid var(--ink); flex: none; }
+  .slots { display: flex; margin-bottom: 6px; border: 2px solid var(--ink); }
+  .slots button { flex: 1; padding: 4px 2px 3px; border: 0; font-size: 14px; }
+  .slots button + button { border-left: 1px solid var(--line); }
   #views { position: relative; display: grid; grid-template: 1fr 1fr / 1fr 1fr; gap: 3px; background: var(--ink); min-width: 0;
     min-height: 0; }
   /* Simple: one big top view beside the 3D view. */
@@ -58,66 +64,71 @@
   .view .label { pointer-events: auto; cursor: zoom-in; }
   .view input.measure { position: absolute; z-index: 4; width: 76px; padding: 1px 4px; font: bold 12px sans-serif;
     border: 2px solid var(--red); }
-  .ctxmenu { position: fixed; z-index: 20; min-width: 200px; padding: 4px; background: var(--paper-hi);
-    border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); }
-  .ctxmenu > button { display: flex; justify-content: space-between; gap: 16px; width: 100%; padding: 4px 8px;
-    border: 0; box-shadow: none; background: none; font-weight: 400; text-align: left; }
+  .ctxmenu { position: fixed; z-index: 20; min-width: 210px; padding: 4px 0; background: #fff; border: 2px solid var(--ink); }
+  .ctxmenu > button { display: flex; justify-content: space-between; gap: 16px; width: 100%; padding: 5px 12px;
+    border: 0; background: none; font: inherit; letter-spacing: 0; text-align: left; }
   .ctxmenu > button:hover:not(:disabled) { background: var(--yellow); }
   .ctxmenu kbd { border: 0; background: none; color: var(--muted); }
   .ctxmenu hr { margin: 3px 0; border: 0; border-top: 1px solid var(--ink); opacity: 0.25; }
-  .ctxmenu .shapes { display: flex; flex-wrap: wrap; gap: 3px; padding: 3px 4px; }
-  .ctxmenu .shapes button { padding: 1px 6px; font-size: 12px; box-shadow: none; }
+  .ctxmenu .shapes { display: flex; flex-wrap: wrap; gap: 3px; padding: 3px 12px; }
+  .ctxmenu .shapes button { padding: 2px 7px; font: 12px/1.4 var(--text); letter-spacing: 0; }
   .props .buttons { display: flex; flex-wrap: wrap; gap: 4px; }
-  /* The introduction: the page dimmed round a cut-out, a comic caption box beside it. */
+  /* The introduction: the page dimmed round a cut-out, a white box beside it. */
   .tour { position: fixed; inset: 0; z-index: 30; }
-  .tour-hole { position: fixed; border: 3px solid var(--yellow); border-radius: 4px;
+  .tour-hole { position: fixed; border: 3px solid var(--yellow);
     box-shadow: 0 0 0 9999px rgba(23, 19, 15, 0.55); transition: all 0.25s ease; pointer-events: none; }
-  .tour-bubble { position: fixed; width: min(340px, calc(100vw - 16px)); padding: 10px 14px 12px; background: var(--paper-hi);
-    border: 3px solid var(--ink); box-shadow: 6px 6px 0 var(--ink); transform: rotate(-0.5deg); transition: top 0.25s, left 0.25s; }
-  .tour-bubble h4 { margin: 0 0 4px; font: 22px/1.1 var(--display); letter-spacing: 1px; text-transform: uppercase; }
+  .tour-bubble { position: fixed; width: min(340px, calc(100vw - 16px)); padding: 16px 18px; background: #fff;
+    border: 4px solid var(--ink); transition: top 0.25s, left 0.25s; }
+  .tour-bubble h4 { margin: 0 0 4px; font: 22px/1.1 var(--display); letter-spacing: 0.03em; }
   .tour-bubble p { margin: 0 0 10px; font-size: 14px; }
   .tour-count { float: right; font: 13px var(--display); color: var(--muted); }
   .tour-buttons { display: flex; gap: 6px; align-items: center; }
   .tour-buttons span { flex: 1; }
-  .view { position: relative; background: var(--paper-hi); min-width: 0; min-height: 0; overflow: hidden; }
+  .view { position: relative; background: #fff; min-width: 0; min-height: 0; overflow: hidden; }
   .view canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-  .view .label { position: absolute; left: 6px; top: 4px; padding: 0 5px; background: var(--ink); color: var(--yellow);
-    font: 13px/1.4 var(--display); letter-spacing: 1px; pointer-events: none; }
+  .view .label { position: absolute; left: 0; top: 0; padding: 4px 9px 3px; background: #fff; border: solid var(--ink); border-width: 0 2px 2px 0;
+    font: 15px/1.2 var(--display); letter-spacing: 0.03em; pointer-events: none; }
   .view .coords { position: absolute; right: 6px; bottom: 4px; font: 11px Consolas, monospace; color: var(--muted);
     pointer-events: none; }
   .view iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
-  .view .hint3d { position: absolute; left: 6px; bottom: 4px; padding: 1px 6px; background: rgba(23, 19, 15, 0.75);
-    color: var(--paper); font-size: 11px; pointer-events: none; }
+  .view .hint3d { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 9px; background: rgba(23, 19, 15, 0.8);
+    color: #fff; font-size: 12px; pointer-events: none; }
   .props label { display: grid; grid-template-columns: 70px 1fr; align-items: center; gap: 6px; margin: 3px 0; }
   .props input, .props select { width: 100%; min-width: 0; }
   .props .xyz { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; margin: 3px 0; }
   .props .xyz input { width: 100%; }
   .props .help, .muted { color: var(--muted); font-size: 12px; }
   .problems { margin: 0; padding: 0; list-style: none; }
-  .problems li { margin: 3px 0; padding: 3px 6px; border-left: 4px solid var(--yellow); background: var(--paper-hi); cursor: pointer; }
+  .problems li { margin: 0; padding: 6px 0 6px 10px; border-left: 4px solid var(--yellow); border-bottom: 1px solid var(--line); cursor: pointer; }
   .problems li.error { border-color: var(--red); }
-  .status { margin-left: auto; font-weight: 700; }
-  .status.error { color: var(--red); }
-  kbd { padding: 0 4px; border: 1px solid var(--ink); border-radius: 3px; background: var(--paper-hi); font: 11px Consolas, monospace; }
-  .keys { margin: 4px 0 0; padding-left: 16px; }
-  .keys li { margin: 2px 0; }
-  /* Tips: what a control does and its keys, in an ink caption (installTips in editor.js). */
+  .status { margin-left: auto; align-self: center; }
+  .status.error { color: #a3200d; font-weight: 700; }
+  kbd { padding: 0 4px; border: 1px solid var(--line); background: #fff; color: var(--ink); font: 11px Consolas, monospace; }
+  summary { margin: 22px 0 8px; cursor: pointer; font-weight: 700; text-decoration: underline; text-underline-offset: 4px; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  .keys { margin: 0; padding: 0; list-style: none; }
+  .keys li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+  /* Tips: what a control does and its keys, in an ink box (installTips in editor.js). */
   .tip { position: fixed; z-index: 40; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; max-width: 280px;
-    padding: 4px 8px; background: var(--ink); color: var(--paper-hi); font-size: 12px; box-shadow: 3px 3px 0 var(--yellow);
+    padding: 6px 10px; background: var(--ink); color: #fff; font-size: 12.5px;
     pointer-events: none; opacity: 0; transition: opacity 0.1s; }
   .tip.show { opacity: 1; }
   .tip .tipkeys { white-space: nowrap; color: var(--yellow); }
   .tip kbd { color: var(--ink); }
   @media (max-width: 900px) {
-    body { grid-template: auto 1fr auto / 1fr; overflow: auto; }
-    aside { border: 0; border-top: 3px solid var(--ink); }
-    #views { grid-template: repeat(4, 50vh) / 1fr; }
+    body { display: block; overflow: auto; }
+    header button, header label { min-height: 40px; }
+    header .sep { display: none; }
+    aside, aside.right { overflow: visible; border: 0; }
+    .library { grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); }
+    .palette { max-height: 40vh; overflow-y: auto; }
+    #views, #views.simple { grid-template: none / 1fr; grid-auto-rows: 42vh; border: solid var(--ink); border-width: 4px 0; }
   }
 </style>
 </head>
 <body>
 <header>
-  <a class="title" href="/" title="Back to the game"><img src="/client/favicon.svg" alt="">Map editor</a>
+  <a class="title" href="/" title="Back to the game">Map editor</a>
   <button id="new" title="Start a new, empty map">New</button>
   <button id="open" title="Open a map project (.cmap.json) or a map (.bsp, Half-Life / CS 1.6)">Open</button>
   <button id="example" title="Open de_inkwell, a complete defusal map, to see how one is built">Example</button>
@@ -129,7 +140,7 @@
   <span class="sep"></span>
   <label title="The team you start with in Try it">Team <select id="team"><option value="2">T</option><option value="3">CT</option></select></label>
   <button id="export" title="Download the compiled map (.bsp)">Export .bsp</button>
-  <button id="try" class="go" title="Play the map in demo mode in a new tab: any gun for free, endless ammo, no dying">Try it</button>
+  <button id="try" class="go" title="Play the map in sandbox mode in a new tab: any gun for free, endless ammo, no dying">Try it</button>
   <span class="sep"></span>
   <button id="layout" title="Switch between the simple view (top and 3D) and the advanced view (top, front, side and 3D)">Advanced view</button>
   <button id="help" title="The introduction">?</button>
@@ -155,7 +166,8 @@
   <div class="props" id="props"></div>
   <h3>Problems</h3>
   <ul class="problems" id="problems"></ul>
-  <h3>Keys</h3>
+  <details>
+  <summary>Keys and mouse</summary>
   <ul class="keys muted">
     <li>Right click or long press: the menu. Double click a shape: its settings. Tap a yellow measure to type it.</li>
     <li>Wheel or pinch zooms; right, middle or two-finger drag pans. Alt drags without snapping.</li>
@@ -168,6 +180,7 @@
       <kbd>L</kbd> layout.</li>
     <li>Rest the mouse on a button for what it does and its keys.</li>
   </ul>
+  </details>
 </aside>
 <script type="module" src="/client/editor/editor.js"></script>
 </body>

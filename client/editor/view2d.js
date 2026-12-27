@@ -210,7 +210,7 @@ export class View2D {
     this.dirty = false;
     const ctx = this.ctx, dpr = devicePixelRatio || 1, W = this.w, H = this.h;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = '#fffaf0';
+    ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, W, H);
     this.drawGrid();
     const app = this.app, p = app.project;
@@ -348,10 +348,10 @@ export class View2D {
       }
       ctx.stroke();
     };
-    lines(g, '#eee4cf');
-    lines(Math.max(g * 8, 1024), '#d9cbb0');
+    lines(g, '#ececec');
+    lines(Math.max(g * 8, 1024), '#d2d2d2');
     const [ox, oy] = this.toScreen(0, 0);
-    ctx.strokeStyle = '#b8a888';
+    ctx.strokeStyle = '#a8a8a8';
     ctx.beginPath();
     ctx.moveTo(Math.round(ox) + 0.5, 0);
     ctx.lineTo(Math.round(ox) + 0.5, H);
@@ -398,7 +398,7 @@ export class View2D {
       ctx.fillRect(x - hw, y - hh, hw * 2, hh * 2);
       ctx.strokeRect(x - hw, y - hh, hw * 2, hh * 2);
     }
-    ctx.fillStyle = '#fffaf0';
+    ctx.fillStyle = '#fff';
     ctx.font = 'bold 10px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';

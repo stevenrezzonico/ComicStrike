@@ -4,7 +4,7 @@
 // compiler in a worker (compile.js). Shapes come from the library (click a card then draw
 // or click in a view, or drag the card onto a view); a right click or a long press opens
 // the menu; tapping a measure types it. Try it hands the compiled map over
-// (client/handoff.js) and opens the game in a new tab (`?fromeditor`) in demo mode. The project
+// (client/handoff.js) and opens the game in a new tab (`?fromeditor`) in sandbox mode. The project
 // autosaves in localStorage (a convenience: Save writes a file) and saves / opens as JSON.
 
 import {

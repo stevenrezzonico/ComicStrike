@@ -2886,7 +2886,7 @@ applyDrawHud();
 // In a game, releasing the mouse (Escape) opens the pause menu, unless the console or
 // the buy menu took it; closing those takes the mouse back (the key press allows it).
 function updateOverlay() {
-  document.body.classList.toggle('softplay', input.locked && input.soft && !pads.connected); // the pause button and the touch controls (not for a pad's soft lock)
+  document.body.classList.toggle('softplay', input.locked && input.soft && !pads.connected && !preview); // the pause button and the touch controls (not for a pad's soft lock)
   if (!input.locked) {
     touch.reset();
     pads.reset();
