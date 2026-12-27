@@ -10,7 +10,7 @@ import {
   WEV_THROW, WEV_COCK,
 } from '../shared/weapons.js';
 import {
-  PS_VEL, PS_FLAGS, PS_EVENTS, PS_LAND_SPEED, PS_WATERLEVEL, FL_ONGROUND, FL_DUCKING, EV_LAND, AIR_TICKS,
+  PS_VEL, PS_FLAGS, PS_EVENTS, PS_LAND_SPEED, PS_WATERLEVEL, FL_ONGROUND, FL_DUCKING, FL_ONLADDER, FL_NOCLIP, EV_LAND, AIR_TICKS,
 } from '../shared/pmove.js';
 import { IN_JUMP, IN_SPEED, TICK_RATE } from '../shared/constants.js';
 import {
@@ -29,6 +29,7 @@ const MG = new Set(['m249', 'negev']);
 const RELOAD_CLICKS = [['magout', 0.25], ['magin', 0.6], ['bolt', 0.76]]; // as the first-person animation
 const DEPLOY_GAP_MS = 150; // one draw click for a burst of switches (wheel cycling, round-start equips)
 const GASP_TICKS = 3 * TICK_RATE; // under longer than this, coming up draws a breath
+const LAND_AIR = 0.3; // s in the air before coming down is a landing (stairs lift the feet for less)
 const WATER_RANGE = 2500; // others going into or out of water farther off are not checked
 
 // The gunshot voice of weapon w.
@@ -66,10 +67,27 @@ export class SoundScape {
     this.shots = new Int16Array(MAX_PLAYERS).fill(-1); // last E_SHOTS seen per player
     this.anim = new Uint8Array(MAX_PLAYERS);
     this.stepDist = new Float32Array(MAX_PLAYERS);
+    this.air = new Float32Array(MAX_PLAYERS); // others: s in the air
+    this.reloads = Array.from({ length: MAX_PLAYERS + 1 }, () => [null, null, null]); // the reload clicks to come, per player; ours last
     this.px = new Float32Array(MAX_PLAYERS).fill(NaN);
     this.py = new Float32Array(MAX_PLAYERS);
     this.nextDecoy = new Map(); // decoy effect id -> its next fake shot (s)
     this.onShot = null; // (x, y, z, silenced, id, shots, weapon): another player fired a gun (the muzzle flash light, tracer, casing)
+  }
+
+  // The clicks of a reload that has just begun (slot: the player, MAX_PLAYERS for ours).
+  reload(slot, w, x, y, z) {
+    this.breakOff(slot);
+    for (let i = 0; i < 3; i++) this.reloads[slot][i] = this.s.click(RELOAD_CLICKS[i][0], x, y, z, 1, RELOAD_CLICKS[i][1] * w.reloadTime);
+  }
+
+  // The reload is over or broken off (another weapon, a death): no more of its clicks.
+  breakOff(slot) {
+    const outs = this.reloads[slot];
+    for (let i = 0; i < 3; i++) {
+      if (outs[i]) outs[i].disconnect();
+      outs[i] = null;
+    }
   }
 
   // Our predicted weapon events of one tick; w: the weapon in hand; silencedOn.
@@ -79,9 +97,8 @@ export class SoundScape {
     if (ev & WEV_FIRE) s.gun(gunProfile(w, silencedOn), null, 0, 0, 1, pitchOf(WEAPONS.indexOf(w)));
     if (ev & (WEV_MELEE | WEV_MELEE2 | WEV_THROW)) s.swish();
     if (ev & WEV_DRYFIRE) s.click('dry');
-    if ((ev & WEV_RELOAD) && !w.shellTime) {
-      for (const [name, at] of RELOAD_CLICKS) s.click(name, null, 0, 0, 1, at * w.reloadTime);
-    }
+    if (ev & WEV_DEPLOY) this.breakOff(MAX_PLAYERS);
+    if ((ev & WEV_RELOAD) && !w.shellTime) this.reload(MAX_PLAYERS, w, null, 0, 0);
     if (ev & WEV_SHELL) s.click('shell');
     if (ev & WEV_DEPLOY) {
       const now = performance.now();
@@ -145,6 +162,8 @@ export class SoundScape {
         this.shots[id] = -1;
         this.px[id] = NaN;
         this.wet[id] = -1;
+        this.air[id] = 0;
+        this.breakOff(id);
         continue;
       }
       const x = rows[r + E_X], y = rows[r + E_Y], z = rows[r + E_Z], w = WEAPONS[rows[r + E_WEAPON]];
@@ -156,8 +175,9 @@ export class SoundScape {
         } else s.swish(x, y, z + 28);
       }
       this.shots[id] = shots;
-      if ((anim & ANIM_RELOAD) && !(this.anim[id] & ANIM_RELOAD) && w && w.gun && !w.shellTime) {
-        for (const [name, at] of RELOAD_CLICKS) s.click(name, x, y, z, 1, at * w.reloadTime);
+      if ((anim ^ this.anim[id]) & ANIM_RELOAD) {
+        if (!(anim & ANIM_RELOAD)) this.breakOff(id);
+        else if (w && w.gun && !w.shellTime) this.reload(id, w, x, y, z);
       }
       this.anim[id] = anim;
       // Footsteps from how fast they move.
@@ -173,6 +193,15 @@ export class SoundScape {
           }
         }
       }
+      // A landing, as loud as the fall was long.
+      if (!(flags & (FL_ONGROUND | FL_ONLADDER | FL_NOCLIP))) this.air[id] += dt;
+      else {
+        if (this.air[id] > LAND_AIR && (flags & FL_ONGROUND)) {
+          const fz = z - feetOffset(flags), kind = this.surfaceKind(x, y, fz);
+          if (kind !== 'water' && kind !== 'wade') s.land(Math.min(1, this.air[id] + 0.2), kind, x, y, fz); // (going into water splashes, below)
+        }
+        this.air[id] = 0;
+      }
       // Into or out of a liquid (at the feet): a splash, not on a teleport.
       const lx = x - s.lx, ly = y - s.ly;
       if (this.liquidAt !== null && lx * lx + ly * ly < WATER_RANGE * WATER_RANGE) {
@@ -184,6 +213,7 @@ export class SoundScape {
         const near = Math.abs(x - this.px[id]) + Math.abs(y - this.py[id]) < 64; // (NaN: false)
         if (near && this.wet[id] >= 0 && wet !== this.wet[id]) s.water(wet ? 'in' : 'out', x, y, fz);
         this.wet[id] = wet;
+        if (wet) this.air[id] = 0; // a swim is no fall
       } else this.wet[id] = -1;
       this.px[id] = x;
       this.py[id] = y;

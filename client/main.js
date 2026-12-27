@@ -338,6 +338,7 @@ const selfTargets = {
     const w = WEAPONS[weapon];
     applyDamage(player, damage, w, w.grenade === 'fire' ? HITGROUP_LEGS : HITGROUP_CHEST);
     hurtDir.add(x, y, performance.now() / 1000);
+    sounds.hurt(x, y);
     if (player.health <= 0) offlineRespawn();
   },
   blast: (x, y, z, damage, radius) => sandboxBlastBreakables(x, y, z, damage, radius),
@@ -1052,7 +1053,10 @@ function applySnapshot() {
   if (own.flags & OWN_IMMUNE && !net.playback) hud.flash('Spawn protection', 250, performance.now()); // until we shoot
   if (own.flags & OWN_HURT && own.hurtSerial !== hurtSerial) { // a hit from somewhere: an arc toward it
     hurtSerial = own.hurtSerial;
-    if (!net.playback) hurtDir.add(own.hurtFrom[0], own.hurtFrom[1], performance.now() / 1000);
+    if (!net.playback) {
+      hurtDir.add(own.hurtFrom[0], own.hurtFrom[1], performance.now() / 1000);
+      sounds.hurt(own.hurtFrom[0], own.hurtFrom[1]);
+    }
   }
 
   if (net.playback) { // a demo: we watch, the recorder is a row of their own (client/demo.js)
@@ -1288,8 +1292,12 @@ function applyEvents() {
     addKill(ev.killer[k], ev.victim[k], ev.weapon[k], ev.killFlags[k], ev.killAssist[k]);
     if (ev.killer[k] === ev.victim[k] && WEAPONS[ev.weapon[k]]?.c4) bombVictim(ev.victim[k], id);
     else killBody(ev.killer[k], ev.victim[k], (ev.killFlags[k] & KILL_HEADSHOT) !== 0, id);
-    if (ev.killer[k] === selfId && (ev.killFlags[k] & KILL_HEADSHOT)) sounds.hit(true);
-    if (ev.killer[k] === selfId && ev.victim[k] !== selfId) words.kill((ev.killFlags[k] & KILL_HEADSHOT) !== 0);
+    if (ev.killer[k] === selfId && ev.victim[k] !== selfId) {
+      const headshot = (ev.killFlags[k] & KILL_HEADSHOT) !== 0;
+      if (headshot) sounds.hit(true);
+      else sounds.kill();
+      words.kill(headshot);
+    }
   }
 }
 
@@ -1302,7 +1310,7 @@ function explosion(x, y, z, size = 1) {
   debris.puff(x, y, z + 24 * size, 0.2, 0.16, 0.12, Math.round(40 * size));
   debris.puff(x, y, z + 40 * size, 1.0, 0.6, 0.12, Math.round(25 * size));
   if (size >= 1) decals.add(x, y, z + 0.5, 0, 0, 1, 72, Math.random(), 0);
-  sounds.explosion(Math.min(1, size * Sounds.falloff(Math.hypot(x - eye[0], y - eye[1], z - eye[2]), 1500)));
+  sounds.explosion(Math.min(1, size), x, y, z + 16);
   if (!bombFx.active) words.explosion(viewProj, x, y, z + 300 * size, size); // above the fireball (the bomb's own word is enough)
 }
 
@@ -1317,7 +1325,7 @@ function bombExplosion(x, y, z) {
   debris.puff(x, y, z + 24, 0.2, 0.16, 0.12, 80);
   debris.puff(x, y, z + 40, 1.0, 0.6, 0.12, 50);
   decals.add(x, y, z + 0.5, 0, 0, 1, 110, Math.random(), 0);
-  sounds.bomb(Sounds.falloff(Math.hypot(x - eye[0], y - eye[1], z - eye[2]), 3000));
+  sounds.bomb(x, y, z);
   words.explosion(viewProj, x, y, z + 450, 1.4);
 }
 
@@ -1389,7 +1397,7 @@ function bombBeeps(now) {
   const left = Math.max(0, b.ticksLeft - (clk.serverClock - net.latestSeq)) / TICK_RATE;
   nextBeep = now + 1000 * Math.max(0.1, 0.1 + 1.3 * left / C4_TIMER);
   lastBeep = now;
-  sounds.beep(Sounds.falloff(Math.hypot(b.x - eye[0], b.y - eye[1], b.z - eye[2])));
+  sounds.beep(b.x, b.y, b.z);
 }
 
 function teamClass(id) {
@@ -1643,7 +1651,7 @@ function tick() {
     }
     scape.ownMove(ps, buttons, ps.f[PS_ORIGIN], ps.f[PS_ORIGIN + 1],
       ps.f[PS_ORIGIN + 2] - feetOffset(ps.i[PS_FLAGS]));
-  }
+  } else scape.breakOff(MAX_PLAYERS);
   tickCount++;
 }
 
