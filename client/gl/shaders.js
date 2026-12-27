@@ -357,8 +357,8 @@ vec3 surface(uint mat, vec2 uv, vec2 fw, vec3 base, float seed, uint flags, inou
     vec2 b = uv * 4.0;
     ink = grid(b, vec2(0.03), fw * 4.0);
     return base * (0.94 + 0.08 * mod(floor(b.x) + floor(b.y), 2.0));
-  } else if (mat == 13u) { // FABRIC: hem
-    ink = line(edge(fract(uv)), 0.08, 0.008, fwm);
+  } else if (mat == 13u) { // FABRIC: hem (not on carpets: a black frame round every tile)
+    if (abs(v_nrm.z) < 0.7) ink = line(edge(fract(uv)), 0.08, 0.008, fwm);
     return base;
   } else if (mat == 14u) { // LIGHT
     return min(base * 1.15, vec3(1.0));
