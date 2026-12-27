@@ -66,10 +66,26 @@ export class SoundScape {
     this.shots = new Int16Array(MAX_PLAYERS).fill(-1); // last E_SHOTS seen per player
     this.anim = new Uint8Array(MAX_PLAYERS);
     this.stepDist = new Float32Array(MAX_PLAYERS);
+    this.reloads = Array.from({ length: MAX_PLAYERS + 1 }, () => [null, null, null]); // the reload clicks to come, per player; ours last
     this.px = new Float32Array(MAX_PLAYERS).fill(NaN);
     this.py = new Float32Array(MAX_PLAYERS);
     this.nextDecoy = new Map(); // decoy effect id -> its next fake shot (s)
     this.onShot = null; // (x, y, z, silenced, id, shots, weapon): another player fired a gun (the muzzle flash light, tracer, casing)
+  }
+
+  // The clicks of a reload that has just begun (slot: the player, MAX_PLAYERS for ours).
+  reload(slot, w, x, y, z) {
+    this.breakOff(slot);
+    for (let i = 0; i < 3; i++) this.reloads[slot][i] = this.s.click(RELOAD_CLICKS[i][0], x, y, z, 1, RELOAD_CLICKS[i][1] * w.reloadTime);
+  }
+
+  // The reload is over or broken off (another weapon, a death): no more of its clicks.
+  breakOff(slot) {
+    const outs = this.reloads[slot];
+    for (let i = 0; i < 3; i++) {
+      if (outs[i]) outs[i].disconnect();
+      outs[i] = null;
+    }
   }
 
   // Our predicted weapon events of one tick; w: the weapon in hand; silencedOn.
@@ -79,9 +95,8 @@ export class SoundScape {
     if (ev & WEV_FIRE) s.gun(gunProfile(w, silencedOn), null, 0, 0, 1, pitchOf(WEAPONS.indexOf(w)));
     if (ev & (WEV_MELEE | WEV_MELEE2 | WEV_THROW)) s.swish();
     if (ev & WEV_DRYFIRE) s.click('dry');
-    if ((ev & WEV_RELOAD) && !w.shellTime) {
-      for (const [name, at] of RELOAD_CLICKS) s.click(name, null, 0, 0, 1, at * w.reloadTime);
-    }
+    if (ev & WEV_DEPLOY) this.breakOff(MAX_PLAYERS);
+    if ((ev & WEV_RELOAD) && !w.shellTime) this.reload(MAX_PLAYERS, w, null, 0, 0);
     if (ev & WEV_SHELL) s.click('shell');
     if (ev & WEV_DEPLOY) {
       const now = performance.now();
@@ -145,6 +160,7 @@ export class SoundScape {
         this.shots[id] = -1;
         this.px[id] = NaN;
         this.wet[id] = -1;
+        this.breakOff(id);
         continue;
       }
       const x = rows[r + E_X], y = rows[r + E_Y], z = rows[r + E_Z], w = WEAPONS[rows[r + E_WEAPON]];
@@ -156,8 +172,9 @@ export class SoundScape {
         } else s.swish(x, y, z + 28);
       }
       this.shots[id] = shots;
-      if ((anim & ANIM_RELOAD) && !(this.anim[id] & ANIM_RELOAD) && w && w.gun && !w.shellTime) {
-        for (const [name, at] of RELOAD_CLICKS) s.click(name, x, y, z, 1, at * w.reloadTime);
+      if ((anim ^ this.anim[id]) & ANIM_RELOAD) {
+        if (!(anim & ANIM_RELOAD)) this.breakOff(id);
+        else if (w && w.gun && !w.shellTime) this.reload(id, w, x, y, z);
       }
       this.anim[id] = anim;
       // Footsteps from how fast they move.

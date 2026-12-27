@@ -321,15 +321,17 @@ export class Sounds {
   }
 
   // Mechanical click `name` (CLICKS) at (x, y, z) (null: ours), after `delay` seconds.
+  // Returns its output (null: not heard), to disconnect if what it goes with is broken off.
   click(name, x = null, y = 0, z = 0, volume = 1, delay = 0) {
     const v = this.voice(x, y, z, volume * 0.35, 250, 1200);
-    if (!v) return;
+    if (!v) return null;
     const [f, len, n] = CLICKS[name];
     for (let i = 0; i < n; i++) { // a wooden "clok" more than a metal click
       this.burst(v.out, v.t, f * 0.4, f, 0.3, len, delay + i * 0.06, 0.005);
       this.tone(v.out, v.t, f * 0.45, f * 0.38, 0.35, len * 1.5, delay + i * 0.06, 'sine', 0.004);
     }
     if (name === 'pin') this.tone(v.out, v.t, 1800, 1750, 0.12, 0.25, delay);
+    return v.out;
   }
 
   // A footstep on a surface kind: 'soft' (sand, dirt), 'metal', 'wood', 'water' (a
